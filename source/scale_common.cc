@@ -18,6 +18,8 @@
 #include "libyuv/row.h"
 #include "libyuv/scale_row.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -1818,3 +1820,5 @@ void ScaleSlope(int src_width,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

@@ -22,6 +22,8 @@
 #include "libyuv/scale_argb.h"
 #include "libyuv/scale_row.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -1187,3 +1189,5 @@ int YUVToARGBScaleClip(const uint8_t* src_y,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

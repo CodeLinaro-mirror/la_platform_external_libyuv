@@ -21,6 +21,8 @@
 #include "libyuv/scale.h"  // For ScalePlane()
 #include "libyuv/video_common.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -1443,3 +1445,5 @@ int ConvertFromI420(const uint8_t* y,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

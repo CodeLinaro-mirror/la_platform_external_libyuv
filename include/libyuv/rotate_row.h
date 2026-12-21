@@ -29,11 +29,13 @@ extern "C" {
      defined(_M_IX86)) &&                                           \
     ((defined(_MSC_VER) && !defined(__clang__)) ||                  \
      defined(LIBYUV_ENABLE_ROWWIN))
+#if !defined(LIBYUV_DISABLE_SSE)
 #define HAS_TRANSPOSEWX8_SSE2
 #define HAS_TRANSPOSEUVWX8_SSE2
 #define HAS_TRANSPOSEWX8_16_SSE2
 #define HAS_TRANSPOSEWX4_32_SSE2
 #define HAS_TRANSPOSERGBWX4_SSSE3
+#endif  // !defined(LIBYUV_DISABLE_SSE)
 #if defined(VISUALC_HAS_AVX2)
 #define HAS_TRANSPOSEWX8_AVX2
 #define HAS_TRANSPOSEUVWX8_AVX2
@@ -55,9 +57,9 @@ extern "C" {
 
 // The following are available for 32/64 bit GCC and clang, as inline assembly
 // in rotate_gcc.cc:
-#if !defined(LIBYUV_DISABLE_X86) &&               \
-    (defined(__x86_64__) || defined(__i386__)) && \
-    !defined(LIBYUV_ENABLE_ROWWIN) &&             \
+#if !defined(LIBYUV_DISABLE_X86) && !defined(LIBYUV_DISABLE_SSE) && \
+    (defined(__x86_64__) || defined(__i386__)) &&                   \
+    !defined(LIBYUV_ENABLE_ROWWIN) &&                               \
     (!defined(_MSC_VER) || defined(__clang__))
 #define HAS_TRANSPOSEWX8_SSE2
 #define HAS_TRANSPOSEUVWX8_SSE2

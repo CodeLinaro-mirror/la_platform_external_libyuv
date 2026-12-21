@@ -29,11 +29,13 @@ extern "C" {
      defined(_M_IX86)) &&                                           \
     ((defined(_MSC_VER) && !defined(__clang__)) ||                  \
      defined(LIBYUV_ENABLE_ROWWIN))
+#if !defined(LIBYUV_DISABLE_SSE)
 #define HAS_HAMMINGDISTANCE_SSE42
 #define HAS_SUMSQUAREERROR_SSE2
 #define HAS_HASHDJB2_SSE41
 #define HAS_SSIM4X4ROW_SSE2
 #define HAS_SSIMWINDOWROW_SSE2
+#endif  // !defined(LIBYUV_DISABLE_SSE)
 #if defined(VISUALC_HAS_AVX2)
 #define HAS_HAMMINGDISTANCE_AVX2
 #define HAS_SUMSQUAREERROR_AVX2
@@ -59,6 +61,7 @@ extern "C" {
     (defined(__x86_64__) || defined(__i386__)) && \
     !defined(LIBYUV_ENABLE_ROWWIN) &&             \
     (!defined(_MSC_VER) || defined(__clang__))
+#if !defined(LIBYUV_DISABLE_SSE)
 #if defined(__x86_64__)
 #define HAS_HAMMINGDISTANCE_SSE42
 #endif
@@ -67,6 +70,7 @@ extern "C" {
 #define HAS_HASHDJB2_SSE41
 #define HAS_SSIM4X4ROW_SSE2
 #define HAS_SSIMWINDOWROW_SSE2
+#endif  // !defined(LIBYUV_DISABLE_SSE)
 #if defined(CLANG_HAS_AVX2) || defined(GCC_HAS_AVX2)
 #define HAS_HAMMINGDISTANCE_AVX2
 #define HAS_SUMSQUAREERROR_AVX2

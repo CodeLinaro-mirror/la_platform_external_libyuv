@@ -19,6 +19,10 @@
 #include "libyuv/planar_functions.h"
 #include "libyuv/video_common.h"
 
+#include "libyuv/cpu_support.h"
+
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -357,3 +361,5 @@ int ConvertToI420(const uint8_t* sample,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

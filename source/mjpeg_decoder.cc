@@ -39,7 +39,10 @@ extern "C" {
 }  // extern "C"
 #endif
 
+#include "libyuv/cpu_support.h"
 #include "libyuv/planar_functions.h"  // For CopyPlane().
+
+LIBYUV_OPTIMIZE_SIZE_BEGIN
 
 namespace libyuv {
 
@@ -676,4 +679,6 @@ JpegSubsamplingType MJpegDecoder::JpegSubsamplingTypeHelper(
 }
 
 }  // namespace libyuv
+
+LIBYUV_OPTIMIZE_SIZE_END
 #endif  // HAVE_JPEG

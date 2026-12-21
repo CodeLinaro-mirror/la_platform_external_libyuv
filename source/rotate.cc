@@ -18,6 +18,8 @@
 #include "libyuv/rotate_row.h"
 #include "libyuv/row.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -1515,3 +1517,5 @@ int I410Rotate(const uint16_t* src_y,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

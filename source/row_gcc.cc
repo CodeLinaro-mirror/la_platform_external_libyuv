@@ -3567,13 +3567,19 @@ void RGBToUV444MatrixRow_AVX512VNNIVBMI(const uint8_t* src_rgb,
 }
 #endif  // HAS_RGBTOUV444MATRIXROW_AVX512VNNIVBMI
 
-#ifdef HAS_ARGBTOUVMATRIXROW_SSSE3
-
+#if defined(HAS_ARGBTOUVMATRIXROW_SSSE3) ||    \
+    defined(HAS_ARGBTOUVMATRIXROW_AVX2) ||     \
+    defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI) ||  \
+    defined(HAS_ARGBTOUVMATRIXROW_AVX512BW) || \
+    defined(HAS_ARGBTOUVMATRIXROW_AVX512VNNI)
 // ARGBARGB to AARRGGBB shuffle
 static const lvec8 kShuffleAARRGGBB = {
     0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15,
     0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15,
 };
+#endif
+
+#ifdef HAS_ARGBTOUVMATRIXROW_SSSE3
 
 // 8x2 -> 4x1 ARGB pixels converted to 4 U and 4 V
 // ARGBToUV does rounding average of 4 ARGB pixels
@@ -7603,11 +7609,14 @@ void I400ToARGBRow_AVX2(const uint8_t* y_buf,
 }
 #endif  // HAS_I400TOARGBROW_AVX2
 
-#ifdef HAS_MIRRORROW_SSSE3
+#if defined(HAS_MIRRORROW_SSSE3) || defined(HAS_MIRRORROW_AVX2) || \
+    defined(HAS_MIRRORROW_AVX512BW)
 // Shuffle table for reversing the bytes.
 static const uvec8 kShuffleMirror = {15u, 14u, 13u, 12u, 11u, 10u, 9u, 8u,
                                      7u,  6u,  5u,  4u,  3u,  2u,  1u, 0u};
+#endif
 
+#ifdef HAS_MIRRORROW_SSSE3
 void MirrorRow_SSSE3(const uint8_t* src, uint8_t* dst, int width) {
   ptrdiff_t temp_width = (ptrdiff_t)(width);
   asm volatile("movdqa      %3,%%xmm5                     \n"
@@ -7993,11 +8002,14 @@ void MirrorSplitUVRow_AVX2(const uint8_t* src,
 }
 #endif  // HAS_MIRRORSPLITUVROW_AVX2
 
-#ifdef HAS_MIRRORUVROW_SSSE3
+#if defined(HAS_MIRRORUVROW_SSSE3) || defined(HAS_MIRRORUVROW_AVX2) || \
+    defined(HAS_MIRRORUVROW_AVX512BW)
 // Shuffle table for reversing the UV.
 static const uvec8 kShuffleMirrorUV = {14u, 15u, 12u, 13u, 10u, 11u, 8u, 9u,
                                        6u,  7u,  4u,  5u,  2u,  3u,  0u, 1u};
+#endif
 
+#ifdef HAS_MIRRORUVROW_SSSE3
 void MirrorUVRow_SSSE3(const uint8_t* src_uv, uint8_t* dst_uv, int width) {
   ptrdiff_t temp_width = (ptrdiff_t)(width);
   asm volatile("movdqa      %3,%%xmm5                     \n"
@@ -11098,7 +11110,7 @@ void SplitRGBRow_SSSE3(const uint8_t* src_rgb,
 }
 #endif  // HAS_SPLITRGBROW_SSSE3
 
-#ifdef HAS_SPLITRGBROW_SSE41
+#if defined(HAS_SPLITRGBROW_SSE41) || defined(HAS_SPLITRGBROW_AVX2)
 // Shuffle table for converting RGB to Planar, SSE4.1. Note: these are used for
 // the AVX2 implementation as well.
 static const uvec8 kSplitRGBShuffleSSE41[5] = {
@@ -11108,6 +11120,9 @@ static const uvec8 kSplitRGBShuffleSSE41[5] = {
     {0u, 128u, 0u, 0u, 128u, 0u, 0u, 128u, 0u, 0u, 128u, 0u, 0u, 128u, 0u, 0u},
     {0u, 0u, 128u, 0u, 0u, 128u, 0u, 0u, 128u, 0u, 0u, 128u, 0u, 0u, 128u, 0u},
 };
+#endif
+
+#ifdef HAS_SPLITRGBROW_SSE41
 
 void SplitRGBRow_SSE41(const uint8_t* src_rgb,
                        uint8_t* dst_r,

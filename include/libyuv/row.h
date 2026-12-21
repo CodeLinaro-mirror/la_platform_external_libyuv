@@ -35,15 +35,17 @@ extern "C" {
 #endif
 #endif
 
-// The following are available on clang x86 platforms:
+// The following are available on clang/gcc x86 platforms:
 #if defined(USE_ROW_GCC)
+#define HAS_COPYROW_ERMS
+#define HAS_SETROW_ERMS
+#if !defined(LIBYUV_DISABLE_SSE)
 // Conversions:
 #define HAS_AR64SHUFFLEROW_SSSE3
 #define HAS_ARGBEXTRACTALPHAROW_SSE2
 #define HAS_ARGBSHUFFLEROW_SSSE3
 #define HAS_ARGBTORAWROW_SSSE3
 #define HAS_ARGBTORGB24ROW_SSSE3
-#define HAS_COPYROW_ERMS
 #define HAS_COPYROW_SSE2
 #define HAS_I422TOARGBROW_SSSE3
 #define HAS_I422TORGB24ROW_SSSE3
@@ -65,7 +67,6 @@ extern "C" {
 #define HAS_RAWTOARGBROW_SSSE3
 #define HAS_RAWTORGB24ROW_SSSE3
 #define HAS_RGB24TOARGBROW_SSSE3
-#define HAS_SETROW_ERMS
 #define HAS_SPLITUVROW_SSE2
 #define HAS_UYVYTOARGBROW_SSSE3
 #define HAS_UYVYTOYROW_SSE2
@@ -88,6 +89,7 @@ extern "C" {
 #define HAS_BLENDPLANEROW_SSSE3
 #define HAS_I422ALPHATOARGBROW_SSSE3
 #define HAS_I444ALPHATOARGBROW_SSSE3
+#endif  // !defined(LIBYUV_DISABLE_SSE)
 #endif
 
 // The following are available on all x86 platforms, but
@@ -161,8 +163,8 @@ extern "C" {
 
 // The following are available for gcc/clang x86 platforms:
 // TODO(fbarchard): Port to Visual C
-#if !defined(LIBYUV_DISABLE_X86) && defined(USE_ROW_GCC) && \
-    (defined(__x86_64__) || defined(__i386__)) &&           \
+#if !defined(LIBYUV_DISABLE_X86) && !defined(LIBYUV_DISABLE_SSE) &&       \
+    defined(USE_ROW_GCC) && (defined(__x86_64__) || defined(__i386__)) && \
     !defined(LIBYUV_ENABLE_ROWWIN)
 #define HAS_AB64TOARGBROW_SSSE3
 #define HAS_ABGRTOAR30ROW_SSSE3
@@ -355,6 +357,7 @@ extern "C" {
      defined(_M_IX86)) &&                                           \
     ((defined(_MSC_VER) && !defined(__clang__)) ||                  \
      defined(LIBYUV_ENABLE_ROWWIN))
+#if !defined(LIBYUV_DISABLE_SSE)
 #define HAS_RAWTORGB24ROW_SSSE3
 #define HAS_AR64SHUFFLEROW_SSSE3
 #define HAS_ARGBALPHABLENDROW_SSSE3
@@ -367,6 +370,7 @@ extern "C" {
 #define HAS_HALFWIDTHROW_SSSE3
 #define HAS_HALFWIDTHUVROW_SSSE3
 #define HAS_MIRRORSPLITUVROW_SSSE3
+#endif  // !defined(LIBYUV_DISABLE_SSE)
 #if defined(VISUALC_HAS_AVX2)
 #define HAS_BLENDPLANEROW_AVX2
 #define HAS_RAWTORGB24ROW_AVX2

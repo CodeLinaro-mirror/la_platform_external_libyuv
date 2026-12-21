@@ -29,6 +29,9 @@ config("libyuv_config") {
   if (libyuv_enable_rowwin) {
     defines += [ "LIBYUV_ENABLE_ROWWIN=1" ]
   }
+  if (libyuv_disable_sse) {
+    defines += [ "LIBYUV_DISABLE_SSE" ]
+  }
   if (!libyuv_use_neon) {
     defines += [ "LIBYUV_DISABLE_NEON" ]
   }

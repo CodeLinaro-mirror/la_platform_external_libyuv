@@ -19,6 +19,8 @@
 #include "libyuv/row.h"
 #include "libyuv/scale_uv.h"  // For UVScale()
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 
@@ -8292,3 +8294,5 @@ int J420ToI420(const uint8_t* src_y,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

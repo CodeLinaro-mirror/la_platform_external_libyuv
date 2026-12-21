@@ -23,6 +23,8 @@
 #include "libyuv/row.h"
 #include "libyuv/video_common.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -758,3 +760,5 @@ int ConvertToARGB(const uint8_t* sample,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

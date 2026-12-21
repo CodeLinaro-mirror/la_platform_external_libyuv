@@ -25,6 +25,8 @@
 #include "libyuv/scale_rgb.h"
 #include "libyuv/scale_row.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -1448,3 +1450,5 @@ int RGBScale(const uint8_t* src_rgb,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

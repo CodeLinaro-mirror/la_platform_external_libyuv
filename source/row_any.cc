@@ -13,6 +13,8 @@
 #include <assert.h>
 #include <string.h>  // For memset.
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -96,7 +98,7 @@ ANY41(MergeARGBRow_Any_WASMSIMD, MergeARGBRow_WASMSIMD, 0, 0, 4, 15)
     memcpy(vin + 64, u_buf + (np >> UVSHIFT), SS(r, UVSHIFT));               \
     memcpy(vin + 128, v_buf + (np >> UVSHIFT), SS(r, UVSHIFT));              \
     memcpy(vin + 192, a_buf + np, r);                                        \
-    if (width & 1) {                                                         \
+    if ((width & 1) && UVSHIFT == 0) {                                       \
       vin[64 + SS(r, UVSHIFT)] = vin[64 + SS(r, UVSHIFT) - 1];               \
       vin[128 + SS(r, UVSHIFT)] = vin[128 + SS(r, UVSHIFT) - 1];             \
     }                                                                        \
@@ -533,7 +535,7 @@ ANY31(I422ToUYVYRow_Any_WASMSIMD, I422ToUYVYRow_WASMSIMD, 1, 1, 4, 15)
     memcpy(vin, y_buf + np, r);                                            \
     memcpy(vin + 128, u_buf + (np >> UVSHIFT), SS(r, UVSHIFT));            \
     memcpy(vin + 256, v_buf + (np >> UVSHIFT), SS(r, UVSHIFT));            \
-    if (width & 1) {                                                       \
+    if ((width & 1) && UVSHIFT == 0) {                                     \
       vin[128 + SS(r, UVSHIFT)] = vin[128 + SS(r, UVSHIFT) - 1];           \
       vin[256 + SS(r, UVSHIFT)] = vin[256 + SS(r, UVSHIFT) - 1];           \
     }                                                                      \
@@ -5164,3 +5166,5 @@ ANYDETILEMERGE(DetileToYUY2_Any_LASX, DetileToYUY2_LASX, 31)
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

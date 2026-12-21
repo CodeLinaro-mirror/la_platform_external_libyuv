@@ -18,6 +18,8 @@
 #include "libyuv/cpu_id.h"
 #include "libyuv/row.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -9495,3 +9497,5 @@ void HalfMergeUVPlane(const uint8_t* src_u,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

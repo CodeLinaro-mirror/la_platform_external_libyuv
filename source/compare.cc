@@ -23,6 +23,8 @@
 #include "libyuv/row.h"
 #include "libyuv/video_common.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -871,3 +873,5 @@ double I420Ssim(const uint8_t* src_y_a,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

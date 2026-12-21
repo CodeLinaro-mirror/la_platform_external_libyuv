@@ -16,6 +16,8 @@
 #include "libyuv/convert_argb.h"       // For kYuvI601Constants
 #include "libyuv/convert_from_argb.h"  // For ArgbConstants
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -4236,7 +4238,7 @@ void ARGBCopyYToAlphaRow_C(const uint8_t* src, uint8_t* dst, int width) {
 }
 
 // Maximum temporary width for wrappers to process at a time, in pixels.
-#define MAXTWIDTH 2048
+#define MAXTWIDTH 512
 
 #if !(defined(_MSC_VER) && !defined(__clang__) && defined(_M_IX86)) && \
     defined(HAS_I422TORGB565ROW_SSSE3) && !defined(LIBYUV_ENABLE_ROWWIN)
@@ -6187,3 +6189,5 @@ void ARGB4444ToUVRow_HVX(const uint8_t* src_argb4444,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

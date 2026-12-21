@@ -8696,6 +8696,7 @@ void Convert8To8Row_AVX512BW(const uint8_t* src_y,
 // to ARGB / RGBA / RGB24 / AR30 (AVX512BW / AVX512VBMI)
 // ===========================================================================
 
+#ifdef VISUALC_HAS_AVX512
 static const uint16_t kSplitQuadWords_ExtWin[32] = {
     0, 0, 1, 1, 2,  2,  3,  3,  4,  4,  5,  5,  6,  6,  7,  7,
     8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15};
@@ -8714,6 +8715,7 @@ static const uint8_t kShuffleUYVYY_Win[16] = {1, 1, 3,  3,  5,  5,  7,  7,
                                               9, 9, 11, 11, 13, 13, 15, 15};
 static const uint8_t kShuffleUYVYUV_Win[16] = {0, 2,  0, 2,  4,  6,  4,  6,
                                                8, 10, 8, 10, 12, 14, 12, 14};
+#endif  // VISUALC_HAS_AVX512
 
 #define YUVTORGB_SETUP_WIN_AVX512BW(yuvconstants)                    \
   const __m512i zmm_kUVToB = _mm512_broadcast_i32x4(                 \

@@ -35,6 +35,45 @@ extern "C" {
 #endif
 #endif
 
+// Disable legacy SSE2/SSSE3/SSE4.1/SSE4.2 kernels when AVX2 is guaranteed at
+// compile time (e.g. -march=x86-64-v3, -mavx2, or MSVC /arch:AVX2), unless
+// LIBYUV_ENABLE_SSE is explicitly defined. Every SSE kernel has an AVX/AVX2
+// or ERMS counterpart.
+#if defined(__AVX2__) && !defined(LIBYUV_DISABLE_SSE) && \
+    !defined(LIBYUV_ENABLE_SSE)
+#define LIBYUV_DISABLE_SSE
+#endif
+
+// Optimize cold scalar (*_common.cc) and tail (*_any.cc) translation units for
+// code size across Clang, GCC, and MSVC without affecting SIMD/intrinsic files
+// or unoptimized debug builds. Define LIBYUV_DISABLE_SIZE_OPT to disable.
+#if !defined(LIBYUV_DISABLE_SIZE_OPT)
+#if defined(__clang__) && defined(__OPTIMIZE__) && \
+    !defined(__OPTIMIZE_SIZE__) && defined(__has_attribute)
+#if __has_attribute(minsize)
+// clang-format off
+#define LIBYUV_OPTIMIZE_SIZE_BEGIN                                       \
+  _Pragma("clang diagnostic push")                                       \
+  _Pragma("clang diagnostic ignored \"-Wpragma-clang-attribute\"")       \
+  _Pragma("clang attribute push(__attribute__((minsize)),apply_to=function)")
+#define LIBYUV_OPTIMIZE_SIZE_END \
+  _Pragma("clang attribute pop") _Pragma("clang diagnostic pop")
+// clang-format on
+#endif
+#elif defined(__GNUC__) && !defined(__clang__) && defined(__OPTIMIZE__) && \
+    !defined(__OPTIMIZE_SIZE__)
+#define LIBYUV_OPTIMIZE_SIZE_BEGIN _Pragma("GCC optimize(\"Os\")")
+#define LIBYUV_OPTIMIZE_SIZE_END
+#elif defined(_MSC_VER) && !defined(__clang__) && !defined(_DEBUG)
+#define LIBYUV_OPTIMIZE_SIZE_BEGIN __pragma(optimize("s", on))
+#define LIBYUV_OPTIMIZE_SIZE_END __pragma(optimize("", on))
+#endif
+#endif  // !defined(LIBYUV_DISABLE_SIZE_OPT)
+#if !defined(LIBYUV_OPTIMIZE_SIZE_BEGIN)
+#define LIBYUV_OPTIMIZE_SIZE_BEGIN
+#define LIBYUV_OPTIMIZE_SIZE_END
+#endif
+
 // MemorySanitizer does not support assembly code yet. http://crbug.com/344505
 #if defined(__has_feature)
 #if __has_feature(memory_sanitizer)

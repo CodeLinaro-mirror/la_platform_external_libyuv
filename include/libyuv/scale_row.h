@@ -27,6 +27,7 @@ extern "C" {
                                      defined(__x86_64__) || defined(__i386__))
 #define HAS_FIXEDDIV1_X86
 #define HAS_FIXEDDIV_X86
+#if !defined(LIBYUV_DISABLE_SSE)
 #define HAS_SCALEADDROW_SSE2
 #define HAS_SCALEADDROW_16_SSE2
 #define HAS_SCALEROWDOWN2_16_SSE2
@@ -35,10 +36,12 @@ extern "C" {
 #define HAS_SCALEUVROWDOWN4BOX_SSE2
 #define HAS_SCALEUVROWDOWN4BOX_16_SSE2
 #define HAS_SCALEFILTERCOLS_16_SSE2
+#endif  // !defined(LIBYUV_DISABLE_SSE)
 #endif
 
 // The following are available on 32-bit Visual C and gcc/clang x86 platforms:
-#if !defined(LIBYUV_DISABLE_X86) && !defined(LIBYUV_ENABLE_ROWWIN) &&  \
+#if !defined(LIBYUV_DISABLE_X86) && !defined(LIBYUV_DISABLE_SSE) &&    \
+    !defined(LIBYUV_ENABLE_ROWWIN) &&                                  \
     ((defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)) || \
      defined(__x86_64__) || defined(__i386__))
 #define HAS_SCALEROWDOWN2_SSSE3
@@ -46,8 +49,8 @@ extern "C" {
 #endif
 
 // The following are available for gcc/clang x86 platforms:
-#if !defined(LIBYUV_DISABLE_X86) &&               \
-    (defined(__x86_64__) || defined(__i386__)) && \
+#if !defined(LIBYUV_DISABLE_X86) && !defined(LIBYUV_DISABLE_SSE) && \
+    (defined(__x86_64__) || defined(__i386__)) &&                   \
     !defined(LIBYUV_ENABLE_ROWWIN)
 #define HAS_SCALEROWUP2_LINEAR_SSE2
 #define HAS_SCALEROWUP2_LINEAR_SSSE3

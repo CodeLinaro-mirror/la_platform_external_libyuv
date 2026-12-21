@@ -19,6 +19,8 @@
 #include "libyuv/planar_functions.h"
 #include "libyuv/row.h"
 
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -5578,3 +5580,5 @@ int RGB24ToNV12(const uint8_t* src_rgb24,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END

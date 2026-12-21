@@ -18,6 +18,10 @@
 #include "libyuv/mjpeg_decoder.h"
 #endif
 
+#include "libyuv/cpu_support.h"
+
+LIBYUV_OPTIMIZE_SIZE_BEGIN
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -669,3 +673,5 @@ int MJPGToARGB(const uint8_t* src_mjpg,
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+LIBYUV_OPTIMIZE_SIZE_END
