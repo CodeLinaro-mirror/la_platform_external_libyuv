@@ -289,6 +289,7 @@ TEST_F(LibYUVScaleTest, RGBScaleMatchesReference) {
   } kCases[] = {
       {128, 64, 64, 32},     // exact 2x downscale
       {256, 128, 64, 32},    // exact 4x downscale (ScaleRGBDown4Box)
+      {268, 40, 67, 10},     // exact 4x downscale chunk + odd tail
       {384, 192, 64, 32},    // exact 6x downscale (ScaleRGBDownEven)
       {512, 256, 64, 32},    // exact 8x downscale (ScaleRGBDownEven)
       {300, 150, 100, 50},   // exact 3x odd downscale (ScaleRGBSimple)

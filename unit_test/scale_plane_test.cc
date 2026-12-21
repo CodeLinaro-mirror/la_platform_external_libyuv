@@ -1607,4 +1607,70 @@ TEST_F(LibYUVScaleTest, ScalePlaneBox_16_And_Large_BitExact) {
   }
 }
 
+TEST_F(LibYUVScaleTest, ScalePlaneDown4Box_ExactWidths) {
+  const int kSavedFlags = benchmark_cpu_info_;
+  const int kWidths[] = {1,  2,  3,  4,  5,  7,  8,  9,  15,  16,  17,  24,
+                         31, 32, 33, 48, 63, 64, 65, 96, 127, 128, 129, 135};
+  for (int dw : kWidths) {
+    const int sw = dw * 4;
+    const int dh = 3;
+    const int sh = dh * 4;
+
+    // 8-bit ScalePlane Down4Box
+    {
+      align_buffer_page_end(src, sw * sh);
+      align_buffer_page_end(dst_c, dw * dh);
+      align_buffer_page_end(dst_opt, dw * dh);
+      MemRandomize(src, sw * sh);
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+          src[r * sw + c] =
+              ((r == 0 && (c == 0 || c == 2)) || (r == 2 && c == 0)) ? 2 : 0;
+        }
+      }
+      MaskCpuFlags(disable_cpu_flags_);
+      ASSERT_EQ(0, ScalePlane(src, sw, sw, sh, dst_c, dw, dw, dh, kFilterBox));
+      MaskCpuFlags(kSavedFlags);
+      ASSERT_EQ(0,
+                ScalePlane(src, sw, sw, sh, dst_opt, dw, dw, dh, kFilterBox));
+      ASSERT_EQ(0, dst_c[0]);
+      for (int i = 0; i < dw * dh; ++i) {
+        ASSERT_EQ(dst_c[i], dst_opt[i]) << "Plane8 dw=" << dw << " i=" << i;
+      }
+      free_aligned_buffer_page_end(dst_opt);
+      free_aligned_buffer_page_end(dst_c);
+      free_aligned_buffer_page_end(src);
+    }
+
+    // 16-bit ScalePlane_16 Down4Box + Down4None (full 0..65535 range)
+    for (FilterMode f : {kFilterNone, kFilterBox}) {
+      align_buffer_page_end(src_b, sw * sh * 2);
+      align_buffer_page_end(dst_c_b, dw * dh * 2);
+      align_buffer_page_end(dst_opt_b, dw * dh * 2);
+      uint16_t* src = reinterpret_cast<uint16_t*>(src_b);
+      uint16_t* dst_c = reinterpret_cast<uint16_t*>(dst_c_b);
+      uint16_t* dst_opt = reinterpret_cast<uint16_t*>(dst_opt_b);
+      for (int i = 0; i < sw * sh; ++i) {
+        src[i] =
+            (i % 17 == 0)
+                ? 65535u
+                : ((i % 17 == 1)
+                       ? 32768u
+                       : static_cast<uint16_t>((i * 40503u + 23u) & 0xffffu));
+      }
+      MaskCpuFlags(disable_cpu_flags_);
+      ASSERT_EQ(0, ScalePlane_16(src, sw, sw, sh, dst_c, dw, dw, dh, f));
+      MaskCpuFlags(kSavedFlags);
+      ASSERT_EQ(0, ScalePlane_16(src, sw, sw, sh, dst_opt, dw, dw, dh, f));
+      for (int i = 0; i < dw * dh; ++i) {
+        ASSERT_EQ(dst_c[i], dst_opt[i])
+            << "Plane16 f=" << f << " dw=" << dw << " i=" << i;
+      }
+      free_aligned_buffer_page_end(dst_opt_b);
+      free_aligned_buffer_page_end(dst_c_b);
+      free_aligned_buffer_page_end(src_b);
+    }
+  }
+}
+
 }  // namespace libyuv

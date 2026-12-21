@@ -382,10 +382,27 @@ void ScaleRowDown4Box_HVX(const uint8_t* src_ptr,
   const uint8_t* r2 = r1 + src_stride;
   const uint8_t* r3 = r2 + src_stride;
   const int32_t kOnes = 0x01010101;
-  HVX_Vector veight = Q6_Vh_vsplat_R(8);
-  while (dst_width > 0) {
-    int w = dst_width >= 128 ? 128 : dst_width;
-    int src_bytes = w * 4;
+  while (dst_width >= 128) {
+    HVX_Vector sum[4];
+    for (int c = 0; c < 4; ++c) {
+      HVX_Vector s = Q6_Vw_vrmpy_VubRb(vloadu(r0 + c * 128), kOnes);
+      s = Q6_Vw_vrmpyacc_VwVubRb(s, vloadu(r1 + c * 128), kOnes);
+      s = Q6_Vw_vrmpyacc_VwVubRb(s, vloadu(r2 + c * 128), kOnes);
+      s = Q6_Vw_vrmpyacc_VwVubRb(s, vloadu(r3 + c * 128), kOnes);
+      sum[c] = s;
+    }
+    HVX_Vector s01 = Q6_Vh_vpack_VwVw_sat(sum[1], sum[0]);
+    HVX_Vector s23 = Q6_Vh_vpack_VwVw_sat(sum[3], sum[2]);
+    vstoreu(dst_ptr, Q6_Vb_vdeal_Vb(Q6_Vub_vasr_VhVhR_rnd_sat(s23, s01, 4)));
+    r0 += 512;
+    r1 += 512;
+    r2 += 512;
+    r3 += 512;
+    dst_ptr += 128;
+    dst_width -= 128;
+  }
+  if (dst_width > 0) {
+    int src_bytes = dst_width * 4;
     HVX_Vector sum[4];
     for (int c = 0; c < 4; ++c) {
       int rem = src_bytes - c * 128;
@@ -406,16 +423,9 @@ void ScaleRowDown4Box_HVX(const uint8_t* src_ptr,
     }
     HVX_Vector s01 = Q6_Vh_vpack_VwVw_sat(sum[1], sum[0]);
     HVX_Vector s23 = Q6_Vh_vpack_VwVw_sat(sum[3], sum[2]);
-    s01 = Q6_Vh_vasr_VhR(Q6_Vh_vadd_VhVh(s01, veight), 4);
-    s23 = Q6_Vh_vasr_VhR(Q6_Vh_vadd_VhVh(s23, veight), 4);
-    HVX_Vector out = Q6_Vub_vpack_VhVh_sat(s23, s01);
-    vstoreu_partial(dst_ptr, out, w);
-    r0 += 512;
-    r1 += 512;
-    r2 += 512;
-    r3 += 512;
-    dst_ptr += 128;
-    dst_width -= 128;
+    vstoreu_partial(
+        dst_ptr, Q6_Vb_vdeal_Vb(Q6_Vub_vasr_VhVhR_rnd_sat(s23, s01, 4)),
+        dst_width);
   }
 }
 
@@ -930,15 +940,12 @@ void ScaleRowDown4Box_16_HVX(const uint16_t* src_ptr,
   for (int x = 0; x < dst_width; x += 64) {
     HVX_Vector q[4];
     for (int c = 0; c < 4; ++c) {
-      HVX_VectorPair p0 = Q6_Wuw_vzxt_Vuh(vloadu(r0 + c * 64));
-      HVX_VectorPair p1 = Q6_Wuw_vzxt_Vuh(vloadu(r1 + c * 64));
-      HVX_VectorPair p2 = Q6_Wuw_vzxt_Vuh(vloadu(r2 + c * 64));
-      HVX_VectorPair p3 = Q6_Wuw_vzxt_Vuh(vloadu(r3 + c * 64));
-      HVX_Vector s = Q6_Vw_vadd_VwVw(Q6_V_lo_W(p0), Q6_V_hi_W(p0));
-      s = Q6_Vw_vadd_VwVw(s, Q6_Vw_vadd_VwVw(Q6_V_lo_W(p1), Q6_V_hi_W(p1)));
-      s = Q6_Vw_vadd_VwVw(s, Q6_Vw_vadd_VwVw(Q6_V_lo_W(p2), Q6_V_hi_W(p2)));
-      s = Q6_Vw_vadd_VwVw(s, Q6_Vw_vadd_VwVw(Q6_V_lo_W(p3), Q6_V_hi_W(p3)));
-      q[c] = s;
+      HVX_VectorPair s01 =
+          Q6_Ww_vadd_VuhVuh(vloadu(r0 + c * 64), vloadu(r1 + c * 64));
+      HVX_VectorPair s23 =
+          Q6_Ww_vadd_VuhVuh(vloadu(r2 + c * 64), vloadu(r3 + c * 64));
+      HVX_VectorPair s = Q6_Ww_vadd_WwWw(s01, s23);
+      q[c] = Q6_Vw_vadd_VwVw(Q6_V_lo_W(s), Q6_V_hi_W(s));
     }
     HVX_VectorPair d01 = Q6_W_vdeal_VVR(q[1], q[0], -4);
     HVX_VectorPair d23 = Q6_W_vdeal_VVR(q[3], q[2], -4);
@@ -2372,6 +2379,174 @@ void ScaleAddCols_Large_16_HVX(int dst_width,
   }
 }
 #endif  // HAS_SCALEADDCOLS_LARGE_16_HVX
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_HVX
+void ScaleARGBRowDown4Box_HVX(const uint8_t* src_argb,
+                              ptrdiff_t src_stride,
+                              uint8_t* dst_argb,
+                              int dst_width) {
+  const uint8_t* r[4] = {src_argb, src_argb + src_stride,
+                         src_argb + src_stride * 2, src_argb + src_stride * 3};
+  while (dst_width >= 32) {
+    HVX_VectorPair sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+    for (int row = 0; row < 4; ++row) {
+      HVX_Vector v0 = vloadu(r[row]);
+      HVX_Vector v1 = vloadu(r[row] + 128);
+      HVX_Vector v2 = vloadu(r[row] + 256);
+      HVX_Vector v3 = vloadu(r[row] + 384);
+      HVX_VectorPair d01 = Q6_W_vdeal_VVR(v1, v0, -4);
+      HVX_VectorPair d23 = Q6_W_vdeal_VVR(v3, v2, -4);
+      HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(d23), Q6_V_lo_W(d01), -4);
+      HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(d23), Q6_V_hi_W(d01), -4);
+      HVX_VectorPair s01 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(e), Q6_V_hi_W(e));
+      HVX_VectorPair s23 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(o), Q6_V_hi_W(o));
+      sum = Q6_Wh_vadd_WhWh(sum, Q6_Wh_vadd_WhWh(s01, s23));
+    }
+    vstoreu(dst_argb,
+            Q6_Vub_vasr_VhVhR_rnd_sat(Q6_V_hi_W(sum), Q6_V_lo_W(sum), 4));
+    for (int row = 0; row < 4; ++row) {
+      r[row] += 512;
+    }
+    dst_argb += 128;
+    dst_width -= 32;
+  }
+  if (dst_width > 0) {
+    int src_bytes = dst_width * 16;
+    HVX_VectorPair sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+    for (int row = 0; row < 4; ++row) {
+      HVX_Vector v[4];
+      for (int c = 0; c < 4; ++c) {
+        int rem = src_bytes - c * 128;
+        v[c] = rem > 0 ? vloadu_partial_zero(r[row] + c * 128,
+                                             rem > 128 ? 128 : rem)
+                       : Q6_V_vzero();
+      }
+      HVX_VectorPair d01 = Q6_W_vdeal_VVR(v[1], v[0], -4);
+      HVX_VectorPair d23 = Q6_W_vdeal_VVR(v[3], v[2], -4);
+      HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(d23), Q6_V_lo_W(d01), -4);
+      HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(d23), Q6_V_hi_W(d01), -4);
+      HVX_VectorPair s01 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(e), Q6_V_hi_W(e));
+      HVX_VectorPair s23 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(o), Q6_V_hi_W(o));
+      sum = Q6_Wh_vadd_WhWh(sum, Q6_Wh_vadd_WhWh(s01, s23));
+    }
+    vstoreu_partial(
+        dst_argb, Q6_Vub_vasr_VhVhR_rnd_sat(Q6_V_hi_W(sum), Q6_V_lo_W(sum), 4),
+        dst_width * 4);
+  }
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_HVX
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_HVX
+void ScaleUVRowDown4Box_HVX(const uint8_t* src_uv,
+                            ptrdiff_t src_stride,
+                            uint8_t* dst_uv,
+                            int dst_width) {
+  const uint8_t* r[4] = {src_uv, src_uv + src_stride, src_uv + src_stride * 2,
+                         src_uv + src_stride * 3};
+  while (dst_width >= 64) {
+    HVX_VectorPair sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+    for (int row = 0; row < 4; ++row) {
+      HVX_Vector v0 = vloadu(r[row]);
+      HVX_Vector v1 = vloadu(r[row] + 128);
+      HVX_Vector v2 = vloadu(r[row] + 256);
+      HVX_Vector v3 = vloadu(r[row] + 384);
+      HVX_VectorPair d01 = Q6_W_vdeal_VVR(v1, v0, -2);
+      HVX_VectorPair d23 = Q6_W_vdeal_VVR(v3, v2, -2);
+      HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(d23), Q6_V_lo_W(d01), -2);
+      HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(d23), Q6_V_hi_W(d01), -2);
+      HVX_VectorPair s01 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(e), Q6_V_hi_W(e));
+      HVX_VectorPair s23 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(o), Q6_V_hi_W(o));
+      sum = Q6_Wh_vadd_WhWh(sum, Q6_Wh_vadd_WhWh(s01, s23));
+    }
+    vstoreu(dst_uv,
+            Q6_Vub_vasr_VhVhR_rnd_sat(Q6_V_hi_W(sum), Q6_V_lo_W(sum), 4));
+    for (int row = 0; row < 4; ++row) {
+      r[row] += 512;
+    }
+    dst_uv += 128;
+    dst_width -= 64;
+  }
+  if (dst_width > 0) {
+    int src_bytes = dst_width * 8;
+    HVX_VectorPair sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+    for (int row = 0; row < 4; ++row) {
+      HVX_Vector v[4];
+      for (int c = 0; c < 4; ++c) {
+        int rem = src_bytes - c * 128;
+        v[c] = rem > 0 ? vloadu_partial_zero(r[row] + c * 128,
+                                             rem > 128 ? 128 : rem)
+                       : Q6_V_vzero();
+      }
+      HVX_VectorPair d01 = Q6_W_vdeal_VVR(v[1], v[0], -2);
+      HVX_VectorPair d23 = Q6_W_vdeal_VVR(v[3], v[2], -2);
+      HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(d23), Q6_V_lo_W(d01), -2);
+      HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(d23), Q6_V_hi_W(d01), -2);
+      HVX_VectorPair s01 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(e), Q6_V_hi_W(e));
+      HVX_VectorPair s23 = Q6_Wh_vadd_VubVub(Q6_V_lo_W(o), Q6_V_hi_W(o));
+      sum = Q6_Wh_vadd_WhWh(sum, Q6_Wh_vadd_WhWh(s01, s23));
+    }
+    vstoreu_partial(
+        dst_uv, Q6_Vub_vasr_VhVhR_rnd_sat(Q6_V_hi_W(sum), Q6_V_lo_W(sum), 4),
+        dst_width * 2);
+  }
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_HVX
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_HVX
+void ScaleUVRowDown4Box_16_HVX(const uint16_t* src_uv,
+                               ptrdiff_t src_stride,
+                               uint16_t* dst_uv,
+                               int dst_width) {
+  const uint16_t* r[4] = {src_uv, src_uv + src_stride, src_uv + src_stride * 2,
+                          src_uv + src_stride * 3};
+  while (dst_width >= 32) {
+    HVX_VectorPair sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+    for (int row = 0; row < 4; ++row) {
+      HVX_Vector v0 = vloadu(r[row]);
+      HVX_Vector v1 = vloadu(r[row] + 64);
+      HVX_Vector v2 = vloadu(r[row] + 128);
+      HVX_Vector v3 = vloadu(r[row] + 192);
+      HVX_VectorPair d01 = Q6_W_vdeal_VVR(v1, v0, -4);
+      HVX_VectorPair d23 = Q6_W_vdeal_VVR(v3, v2, -4);
+      HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(d23), Q6_V_lo_W(d01), -4);
+      HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(d23), Q6_V_hi_W(d01), -4);
+      HVX_VectorPair s01 = Q6_Ww_vadd_VuhVuh(Q6_V_lo_W(e), Q6_V_hi_W(e));
+      HVX_VectorPair s23 = Q6_Ww_vadd_VuhVuh(Q6_V_lo_W(o), Q6_V_hi_W(o));
+      sum = Q6_Ww_vadd_WwWw(sum, Q6_Ww_vadd_WwWw(s01, s23));
+    }
+    vstoreu(dst_uv,
+            Q6_Vuh_vasr_VwVwR_rnd_sat(Q6_V_hi_W(sum), Q6_V_lo_W(sum), 4));
+    for (int row = 0; row < 4; ++row) {
+      r[row] += 256;
+    }
+    dst_uv += 64;
+    dst_width -= 32;
+  }
+  if (dst_width > 0) {
+    int src_bytes = dst_width * 16;
+    HVX_VectorPair sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+    for (int row = 0; row < 4; ++row) {
+      HVX_Vector v[4];
+      for (int c = 0; c < 4; ++c) {
+        int rem = src_bytes - c * 128;
+        v[c] = rem > 0
+                   ? vloadu_partial_zero(r[row] + c * 64, rem > 128 ? 128 : rem)
+                   : Q6_V_vzero();
+      }
+      HVX_VectorPair d01 = Q6_W_vdeal_VVR(v[1], v[0], -4);
+      HVX_VectorPair d23 = Q6_W_vdeal_VVR(v[3], v[2], -4);
+      HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(d23), Q6_V_lo_W(d01), -4);
+      HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(d23), Q6_V_hi_W(d01), -4);
+      HVX_VectorPair s01 = Q6_Ww_vadd_VuhVuh(Q6_V_lo_W(e), Q6_V_hi_W(e));
+      HVX_VectorPair s23 = Q6_Ww_vadd_VuhVuh(Q6_V_lo_W(o), Q6_V_hi_W(o));
+      sum = Q6_Ww_vadd_WwWw(sum, Q6_Ww_vadd_WwWw(s01, s23));
+    }
+    vstoreu_partial(
+        dst_uv, Q6_Vuh_vasr_VwVwR_rnd_sat(Q6_V_hi_W(sum), Q6_V_lo_W(sum), 4),
+        dst_width * 4);
+  }
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_16_HVX
 
 #ifdef __cplusplus
 }  // extern "C"

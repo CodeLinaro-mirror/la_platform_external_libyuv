@@ -9345,6 +9345,1377 @@ void ScaleUVAddCols3_AVX512VBMI(int dst_width,
 }
 #endif  // HAS_SCALEUVADDCOLS3_AVX512VBMI
 
+#ifdef HAS_SCALEROWDOWN4_16_SSE2
+// Reads 16 uint16_t pixels and writes 4 uint16_t pixels (src[2], src[6], ...).
+void ScaleRowDown4_16_SSE2(const uint16_t* src_ptr,
+                           ptrdiff_t src_stride,
+                           uint16_t* dst_ptr,
+                           int dst_width) {
+  (void)src_stride;
+  asm volatile(LABELALIGN
+               "1:          \n"
+               "movdqu      (%0),%%xmm0                   \n"
+               "movdqu      0x10(%0),%%xmm1               \n"
+               "lea         0x20(%0),%0                   \n"
+               "shufps      $0xdd,%%xmm1,%%xmm0           \n"
+               "pslld       $0x10,%%xmm0                  \n"
+               "psrad       $0x10,%%xmm0                  \n"
+               "packssdw    %%xmm0,%%xmm0                 \n"
+               "movq        %%xmm0,(%1)                   \n"
+               "lea         0x8(%1),%1                    \n"
+               "sub         $0x4,%2                       \n"
+               "jg          1b                            \n"
+               : "+r"(src_ptr),   // %0
+                 "+r"(dst_ptr),   // %1
+                 "+r"(dst_width)  // %2
+               :
+               : "memory", "cc", "xmm0", "xmm1");
+}
+
+// Averages 16x4 uint16_t pixels into 4 uint16_t pixels in exact 32-bit math.
+void ScaleRowDown4Box_16_SSE2(const uint16_t* src_ptr,
+                              ptrdiff_t src_stride,
+                              uint16_t* dst_ptr,
+                              int dst_width) {
+  ptrdiff_t stride = src_stride * 2;
+  ptrdiff_t stride3;
+  asm volatile(
+      "pcmpeqw     %%xmm6,%%xmm6                 \n"
+      "movdqa      %%xmm6,%%xmm7                 \n"
+      "movdqa      %%xmm6,%%xmm5                 \n"
+      "psllw       $0xf,%%xmm6                   \n"  // 0x8000
+      "psrlw       $0xf,%%xmm7                   \n"  // 0x0001
+      "psrld       $0x1f,%%xmm5                  \n"  // 1
+      "pslld       $0x3,%%xmm5                   \n"  // 8
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "movdqu      (%[src]),%%xmm0               \n"
+      "movdqu      0x10(%[src]),%%xmm1           \n"
+      "pxor        %%xmm6,%%xmm0                 \n"
+      "pxor        %%xmm6,%%xmm1                 \n"
+      "pmaddwd     %%xmm7,%%xmm0                 \n"
+      "pmaddwd     %%xmm7,%%xmm1                 \n"
+      // Row 1
+      "movdqu      0x00(%[src],%[stride],1),%%xmm2 \n"
+      "movdqu      0x10(%[src],%[stride],1),%%xmm3 \n"
+      "pxor        %%xmm6,%%xmm2                 \n"
+      "pxor        %%xmm6,%%xmm3                 \n"
+      "pmaddwd     %%xmm7,%%xmm2                 \n"
+      "pmaddwd     %%xmm7,%%xmm3                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "paddd       %%xmm3,%%xmm1                 \n"
+      // Row 2
+      "movdqu      0x00(%[src],%[stride],2),%%xmm2 \n"
+      "movdqu      0x10(%[src],%[stride],2),%%xmm3 \n"
+      "pxor        %%xmm6,%%xmm2                 \n"
+      "pxor        %%xmm6,%%xmm3                 \n"
+      "pmaddwd     %%xmm7,%%xmm2                 \n"
+      "pmaddwd     %%xmm7,%%xmm3                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "paddd       %%xmm3,%%xmm1                 \n"
+      // Row 3
+      "movdqu      0x00(%[src],%[stride3],1),%%xmm2 \n"
+      "movdqu      0x10(%[src],%[stride3],1),%%xmm3 \n"
+      "lea         0x20(%[src]),%[src]           \n"
+      "pxor        %%xmm6,%%xmm2                 \n"
+      "pxor        %%xmm6,%%xmm3                 \n"
+      "pmaddwd     %%xmm7,%%xmm2                 \n"
+      "pmaddwd     %%xmm7,%%xmm3                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "paddd       %%xmm3,%%xmm1                 \n"
+      // Combine adjacent pairs: ((sum - 524288 + 8) >> 4) ^ 0x8000.
+      "movdqa      %%xmm0,%%xmm2                 \n"
+      "shufps      $0x88,%%xmm1,%%xmm0           \n"
+      "shufps      $0xdd,%%xmm1,%%xmm2           \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "paddd       %%xmm5,%%xmm0                 \n"
+      "psrad       $0x4,%%xmm0                   \n"
+      "packssdw    %%xmm0,%%xmm0                 \n"
+      "pxor        %%xmm6,%%xmm0                 \n"
+      "movq        %%xmm0,(%[dst])               \n"
+      "lea         0x8(%[dst]),%[dst]            \n"
+      "sub         $0x4,%[w]                     \n"
+      "jg          1b                            \n"
+      : [src] "+r"(src_ptr), [dst] "+r"(dst_ptr), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm5", "xmm6", "xmm7");
+}
+#endif  // HAS_SCALEROWDOWN4_16_SSE2
+
+#ifdef HAS_SCALEROWDOWN4BOX_AVX512BW
+LIBYUV_TARGET_AVX512BW
+void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
+                               ptrdiff_t src_stride,
+                               uint8_t* dst_ptr,
+                               int dst_width) {
+  ptrdiff_t stride3 = src_stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vpternlogd  $0xff,%%zmm4,%%zmm4,%%zmm4    \n"
+      "vpabsb      %%zmm4,%%zmm4                 \n"  // 0x01010101
+      "vpternlogd  $0xff,%%zmm5,%%zmm5,%%zmm5    \n"
+      "vpsrlw      $0xf,%%zmm5,%%zmm5            \n"  // 0x00010001
+      "vpternlogd  $0xff,%%zmm6,%%zmm6,%%zmm6    \n"
+      "vpsrld      $0x1f,%%zmm6,%%zmm6           \n"
+      "vpslld      $0x3,%%zmm6,%%zmm6            \n"  // 0x00000008
+      "sub         $0x20,%[w]                    \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqu8    (%[src]),%%zmm0               \n"
+      "vmovdqu8    0x40(%[src]),%%zmm1           \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vpmaddubsw  %%zmm4,%%zmm1,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],1),%%zmm3 \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],2),%%zmm3 \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "vmovdqu8    0x40(%[src],%[stride3],1),%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm1,%%zmm1          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm1,%%zmm1          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpsrld      $0x4,%%zmm1,%%zmm1            \n"
+      "vpmovdb     %%zmm0,(%[dst])               \n"
+      "vpmovdb     %%zmm1,0x10(%[dst])           \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x20,%[w]                    \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x10,%[w]                    \n"
+      "jl          3f                            \n"
+      "vmovdqu8    (%[src]),%%zmm0               \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x10,%[w]                    \n"
+
+      "3:          \n"
+      "add         $0x10,%[w]                    \n"
+      "jle         99f                           \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovw       %k[temp],%%k1                 \n"
+      "vmovdqu32   (%[src]),%%zmm0%{%%k1%}%{z%}  \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_ptr), [dst] "+r"(dst_ptr), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(src_stride), [stride3] "r"(stride3)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "k1");
+}
+#endif  // HAS_SCALEROWDOWN4BOX_AVX512BW
+
+#ifdef HAS_SCALEROWDOWN4BOX_AVX512VNNI
+LIBYUV_TARGET_AVX512VNNI
+void ScaleRowDown4Box_AVX512VNNI(const uint8_t* src_ptr,
+                                 ptrdiff_t src_stride,
+                                 uint8_t* dst_ptr,
+                                 int dst_width) {
+  ptrdiff_t stride3 = src_stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vpternlogd  $0xff,%%zmm7,%%zmm7,%%zmm7    \n"
+      "vpsrld      $0x1f,%%zmm7,%%zmm6           \n"
+      "vpabsb      %%zmm7,%%zmm7                 \n"  // 0x01010101 (i8 +1)
+      "vpslld      $0x3,%%zmm6,%%zmm6            \n"  // 0x00000008
+      "sub         $0x20,%[w]                    \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqa64   %%zmm6,%%zmm1                 \n"
+      "vmovdqu8    (%[src]),%%zmm2               \n"
+      "vmovdqu8    0x40(%[src]),%%zmm3           \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],1),%%zmm3 \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],2),%%zmm3 \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "vmovdqu8    0x40(%[src],%[stride3],1),%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpsrld      $0x4,%%zmm1,%%zmm1            \n"
+      "vpmovdb     %%zmm0,(%[dst])               \n"
+      "vpmovdb     %%zmm1,0x10(%[dst])           \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x20,%[w]                    \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x10,%[w]                    \n"
+      "jl          3f                            \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqu8    (%[src]),%%zmm2               \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x10,%[w]                    \n"
+
+      "3:          \n"
+      "add         $0x10,%[w]                    \n"
+      "jle         99f                           \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovw       %k[temp],%%k1                 \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqu32   (%[src]),%%zmm2%{%%k1%}%{z%}  \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_ptr), [dst] "+r"(dst_ptr), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(src_stride), [stride3] "r"(stride3)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm6", "xmm7", "k1");
+}
+#endif  // HAS_SCALEROWDOWN4BOX_AVX512VNNI
+
+#ifdef HAS_SCALEROWDOWN4BOX_16_AVX512BW
+LIBYUV_TARGET_AVX512BW
+void ScaleRowDown4Box_16_AVX512BW(const uint16_t* src_ptr,
+                                  ptrdiff_t src_stride,
+                                  uint16_t* dst_ptr,
+                                  int dst_width) {
+  ptrdiff_t stride = src_stride * 2;
+  ptrdiff_t stride3 = stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vpternlogd  $0xff,%%zmm6,%%zmm6,%%zmm6    \n"
+      "vpsrlw      $0xf,%%zmm6,%%zmm7            \n"  // 0x00010001
+      "vpsllw      $0xf,%%zmm6,%%zmm6            \n"  // 0x80008000
+      "vpsllw      $0x3,%%zmm7,%%zmm5            \n"  // 0x00080008 (524288 + 8)
+      "sub         $0x10,%[w]                    \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "vpxord      (%[src]),%%zmm6,%%zmm0        \n"
+      "vpxord      0x40(%[src]),%%zmm6,%%zmm1    \n"
+      "vpmaddwd    %%zmm7,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm7,%%zmm1,%%zmm1          \n"
+      // Row 1
+      "vpxord      (%[src],%[stride],1),%%zmm6,%%zmm2 \n"
+      "vpxord      0x40(%[src],%[stride],1),%%zmm6,%%zmm3 \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpmaddwd    %%zmm7,%%zmm3,%%zmm3          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Row 2
+      "vpxord      (%[src],%[stride],2),%%zmm6,%%zmm2 \n"
+      "vpxord      0x40(%[src],%[stride],2),%%zmm6,%%zmm3 \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpmaddwd    %%zmm7,%%zmm3,%%zmm3          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Row 3
+      "vpxord      (%[src],%[stride3],1),%%zmm6,%%zmm2 \n"
+      "vpxord      0x40(%[src],%[stride3],1),%%zmm6,%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpmaddwd    %%zmm7,%%zmm3,%%zmm3          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Sum pairs inside each 64-bit qword, add 524288 + 8, shift >> 4.
+      "vpsrlq      $0x20,%%zmm0,%%zmm2           \n"
+      "vpsrlq      $0x20,%%zmm1,%%zmm3           \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm3,%%zmm1,%%zmm1          \n"
+      "vpaddd      %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm5,%%zmm1,%%zmm1          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpsrld      $0x4,%%zmm1,%%zmm1            \n"
+      "vpmovqw     %%zmm0,(%[dst])               \n"
+      "vpmovqw     %%zmm1,0x10(%[dst])           \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x10,%[w]                    \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x8,%[w]                     \n"
+      "jl          3f                            \n"
+      "vpxord      (%[src]),%%zmm6,%%zmm0        \n"
+      "vpmaddwd    %%zmm7,%%zmm0,%%zmm0          \n"
+      "vpxord      (%[src],%[stride],1),%%zmm6,%%zmm2 \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpxord      (%[src],%[stride],2),%%zmm6,%%zmm2 \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpxord      (%[src],%[stride3],1),%%zmm6,%%zmm2 \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpsrlq      $0x20,%%zmm0,%%zmm2           \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovqw     %%zmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+
+      "3:          \n"
+      "add         $0x8,%[w]                     \n"
+      "jle         99f                           \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovb       %k[temp],%%k1                 \n"
+      "vmovdqu64   (%[src]),%%zmm0%{%%k1%}%{z%}  \n"
+      "vpxord      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm7,%%zmm0,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpxord      %%zmm6,%%zmm2,%%zmm2          \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpxord      %%zmm6,%%zmm2,%%zmm2          \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpxord      %%zmm6,%%zmm2,%%zmm2          \n"
+      "vpmaddwd    %%zmm7,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpsrlq      $0x20,%%zmm0,%%zmm2           \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovqw     %%zmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_ptr), [dst] "+r"(dst_ptr), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(stride), [stride3] "r"(stride3)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm5", "xmm6", "xmm7",
+        "k1");
+}
+#endif  // HAS_SCALEROWDOWN4BOX_16_AVX512BW
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_SSE2
+void ScaleARGBRowDown4Box_SSE2(const uint8_t* src_argb,
+                               ptrdiff_t src_stride,
+                               uint8_t* dst_argb,
+                               int dst_width) {
+  ptrdiff_t stride3;
+  asm volatile(
+      "pxor        %%xmm6,%%xmm6                 \n"
+      "pcmpeqw     %%xmm7,%%xmm7                 \n"
+      "psrlw       $0xf,%%xmm7                   \n"
+      "psllw       $0x3,%%xmm7                   \n"  // 0x0008
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "movdqu      (%[src]),%%xmm0               \n"
+      "movdqa      %%xmm0,%%xmm2                 \n"
+      "punpcklbw   %%xmm6,%%xmm0                 \n"
+      "punpckhbw   %%xmm6,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src]),%%xmm1           \n"
+      "movdqa      %%xmm1,%%xmm2                 \n"
+      "punpcklbw   %%xmm6,%%xmm1                 \n"
+      "punpckhbw   %%xmm6,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm1                 \n"
+      // Row 1
+      "movdqu      (%[src],%[stride],1),%%xmm2   \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      "paddw       %%xmm3,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src],%[stride],1),%%xmm2 \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      "paddw       %%xmm3,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm1                 \n"
+      // Row 2
+      "movdqu      (%[src],%[stride],2),%%xmm2   \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      "paddw       %%xmm3,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src],%[stride],2),%%xmm2 \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      "paddw       %%xmm3,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm1                 \n"
+      // Row 3
+      "movdqu      (%[src],%[stride3],1),%%xmm2  \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      "paddw       %%xmm3,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src],%[stride3],1),%%xmm2 \n"
+      "lea         0x20(%[src]),%[src]           \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      "paddw       %%xmm3,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm1                 \n"
+      // Fold (p0+p2) + (p1+p3) for px0 and px1.
+      "movdqa      %%xmm0,%%xmm2                 \n"
+      "punpcklqdq  %%xmm1,%%xmm0                 \n"
+      "punpckhqdq  %%xmm1,%%xmm2                 \n"
+      "paddw       %%xmm2,%%xmm0                 \n"
+      "paddw       %%xmm7,%%xmm0                 \n"
+      "psrlw       $0x4,%%xmm0                   \n"
+      "packuswb    %%xmm0,%%xmm0                 \n"
+      "movq        %%xmm0,(%[dst])               \n"
+      "lea         0x8(%[dst]),%[dst]            \n"
+      "sub         $0x2,%[w]                     \n"
+      "jg          1b                            \n"
+      : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm6", "xmm7");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_SSE2
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVX2
+void ScaleARGBRowDown4Box_AVX2(const uint8_t* src_argb,
+                               ptrdiff_t src_stride,
+                               uint8_t* dst_argb,
+                               int dst_width) {
+  ptrdiff_t stride3;
+  asm volatile(
+      "vpxor       %%ymm6,%%ymm6,%%ymm6          \n"
+      "vpcmpeqw    %%ymm7,%%ymm7,%%ymm7          \n"
+      "vpsrlw      $0xf,%%ymm7,%%ymm7            \n"
+      "vpsllw      $0x3,%%ymm7,%%ymm7            \n"  // 0x0008
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "vmovdqu     (%[src]),%%ymm2               \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm0          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src]),%%ymm2           \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm1          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Row 1
+      "vmovdqu     (%[src],%[stride],1),%%ymm2   \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm3          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src],%[stride],1),%%ymm2 \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm3          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Row 2
+      "vmovdqu     (%[src],%[stride],2),%%ymm2   \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm3          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src],%[stride],2),%%ymm2 \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm3          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Row 3
+      "vmovdqu     (%[src],%[stride3],1),%%ymm2  \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm3          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src],%[stride3],1),%%ymm2 \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpunpcklbw  %%ymm6,%%ymm2,%%ymm3          \n"
+      "vpunpckhbw  %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Fold (p0+p2) + (p1+p3) -> [px0, px2 | px1, px3], pack & interleave.
+      "vpunpcklqdq %%ymm1,%%ymm0,%%ymm2          \n"
+      "vpunpckhqdq %%ymm1,%%ymm0,%%ymm3          \n"
+      "vpaddw      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm7,%%ymm2,%%ymm2          \n"
+      "vpsrlw      $0x4,%%ymm2,%%ymm2            \n"
+      "vpackuswb   %%ymm2,%%ymm2,%%ymm2          \n"
+      "vextracti128 $0x1,%%ymm2,%%xmm3           \n"
+      "vpunpckldq  %%xmm3,%%xmm2,%%xmm2          \n"
+      "vmovdqu     %%xmm2,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x4,%[w]                     \n"
+      "jg          1b                            \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm6", "xmm7");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_AVX2
+
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_AVX512BW)
+static const int32_t kPermDown4Box8_AVX512[8] = {0, 2, 4, 6, 1, 3, 5, 7};
+static const int32_t kPermDown4Box4_AVX512[8] = {0, 2, 4, 6, 0, 0, 0, 0};
+#endif
+
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW)
+static const uint8_t kShufARGBDown4_AVX512[16] = {
+    0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15};
+#endif
+
+#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512BW)
+static const uint8_t kShufUVDown4_AVX512[16] = {
+    0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15};
+#endif
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVX512BW
+LIBYUV_TARGET_AVX512BW
+void ScaleARGBRowDown4Box_AVX512BW(const uint8_t* src_argb,
+                                   ptrdiff_t src_stride,
+                                   uint8_t* dst_argb,
+                                   int dst_width) {
+  ptrdiff_t stride3 = src_stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vpternlogd  $0xff,%%zmm4,%%zmm4,%%zmm4    \n"
+      "vpsrlw      $0xf,%%zmm4,%%zmm5            \n"  // 0x00010001
+      "vpsrld      $0x1f,%%zmm4,%%zmm6           \n"
+      "vpabsb      %%zmm4,%%zmm4                 \n"  // 0x01010101
+      "vpslld      $0x3,%%zmm6,%%zmm6            \n"  // 0x00000008
+      "vbroadcasti32x4 %[shuf],%%zmm16           \n"
+      "sub         $0x8,%[w]                     \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "vmovdqu8    (%[src]),%%zmm0               \n"
+      "vmovdqu8    0x40(%[src]),%%zmm1           \n"
+      "vpshufb     %%zmm16,%%zmm0,%%zmm0         \n"
+      "vpshufb     %%zmm16,%%zmm1,%%zmm1         \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vpmaddubsw  %%zmm4,%%zmm1,%%zmm1          \n"
+      // Row 1
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],1),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Row 2
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],2),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Row 3
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "vmovdqu8    0x40(%[src],%[stride3],1),%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm1,%%zmm1          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm1,%%zmm1          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpsrld      $0x4,%%zmm1,%%zmm1            \n"
+      "vpmovdb     %%zmm0,%%xmm0                 \n"
+      "vpmovdb     %%zmm1,%%xmm1                 \n"
+      "vmovdqu32   %%xmm0,(%[dst])               \n"
+      "vmovdqu32   %%xmm1,0x10(%[dst])           \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x4,%[w]                     \n"
+      "jl          3f                            \n"
+      "vmovdqu8    (%[src]),%%zmm0               \n"
+      "vpshufb     %%zmm16,%%zmm0,%%zmm0         \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,%%xmm0                 \n"
+      "vmovdqu32   %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x4,%[w]                     \n"
+
+      "3:          \n"
+      "add         $0x4,%[w]                     \n"
+      "jle         99f                           \n"
+      "shl         $0x2,%k[w]                    \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovw       %k[temp],%%k1                 \n"
+      "vmovdqu32   (%[src]),%%zmm0%{%%k1%}%{z%}  \n"
+      "vpshufb     %%zmm16,%%zmm0,%%zmm0         \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(src_stride), [stride3] "r"(stride3),
+        [shuf] "m"(kShufARGBDown4_AVX512)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "xmm16", "k1");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_AVX512BW
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_SSE2
+void ScaleUVRowDown4Box_SSE2(const uint8_t* src_uv,
+                             ptrdiff_t src_stride,
+                             uint8_t* dst_uv,
+                             int dst_width) {
+  ptrdiff_t stride3;
+  asm volatile(
+      "pxor        %%xmm6,%%xmm6                 \n"
+      "pcmpeqw     %%xmm7,%%xmm7                 \n"
+      "psrlw       $0xf,%%xmm7                   \n"
+      "psllw       $0x3,%%xmm7                   \n"  // 0x0008
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "movdqu      (%[src]),%%xmm0               \n"
+      "movdqa      %%xmm0,%%xmm1                 \n"
+      "punpcklbw   %%xmm6,%%xmm0                 \n"
+      "punpckhbw   %%xmm6,%%xmm1                 \n"
+      "movdqu      0x10(%[src]),%%xmm2           \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklbw   %%xmm6,%%xmm2                 \n"
+      "punpckhbw   %%xmm6,%%xmm3                 \n"
+      // Row 1
+      "movdqu      (%[src],%[stride],1),%%xmm4   \n"
+      "movdqa      %%xmm4,%%xmm5                 \n"
+      "punpcklbw   %%xmm6,%%xmm4                 \n"
+      "punpckhbw   %%xmm6,%%xmm5                 \n"
+      "paddw       %%xmm4,%%xmm0                 \n"
+      "paddw       %%xmm5,%%xmm1                 \n"
+      "movdqu      0x10(%[src],%[stride],1),%%xmm4 \n"
+      "movdqa      %%xmm4,%%xmm5                 \n"
+      "punpcklbw   %%xmm6,%%xmm4                 \n"
+      "punpckhbw   %%xmm6,%%xmm5                 \n"
+      "paddw       %%xmm4,%%xmm2                 \n"
+      "paddw       %%xmm5,%%xmm3                 \n"
+      // Row 2
+      "movdqu      (%[src],%[stride],2),%%xmm4   \n"
+      "movdqa      %%xmm4,%%xmm5                 \n"
+      "punpcklbw   %%xmm6,%%xmm4                 \n"
+      "punpckhbw   %%xmm6,%%xmm5                 \n"
+      "paddw       %%xmm4,%%xmm0                 \n"
+      "paddw       %%xmm5,%%xmm1                 \n"
+      "movdqu      0x10(%[src],%[stride],2),%%xmm4 \n"
+      "movdqa      %%xmm4,%%xmm5                 \n"
+      "punpcklbw   %%xmm6,%%xmm4                 \n"
+      "punpckhbw   %%xmm6,%%xmm5                 \n"
+      "paddw       %%xmm4,%%xmm2                 \n"
+      "paddw       %%xmm5,%%xmm3                 \n"
+      // Row 3
+      "movdqu      (%[src],%[stride3],1),%%xmm4  \n"
+      "movdqa      %%xmm4,%%xmm5                 \n"
+      "punpcklbw   %%xmm6,%%xmm4                 \n"
+      "punpckhbw   %%xmm6,%%xmm5                 \n"
+      "paddw       %%xmm4,%%xmm0                 \n"
+      "paddw       %%xmm5,%%xmm1                 \n"
+      "movdqu      0x10(%[src],%[stride3],1),%%xmm4 \n"
+      "lea         0x20(%[src]),%[src]           \n"
+      "movdqa      %%xmm4,%%xmm5                 \n"
+      "punpcklbw   %%xmm6,%%xmm4                 \n"
+      "punpckhbw   %%xmm6,%%xmm5                 \n"
+      "paddw       %%xmm4,%%xmm2                 \n"
+      "paddw       %%xmm5,%%xmm3                 \n"
+      // Fold 4 horizontal UV pairs per box into 4 dst UV pixels.
+      "movdqa      %%xmm0,%%xmm4                 \n"
+      "punpcklqdq  %%xmm1,%%xmm0                 \n"
+      "punpckhqdq  %%xmm1,%%xmm4                 \n"
+      "paddw       %%xmm4,%%xmm0                 \n"
+      "movdqa      %%xmm2,%%xmm4                 \n"
+      "punpcklqdq  %%xmm3,%%xmm2                 \n"
+      "punpckhqdq  %%xmm3,%%xmm4                 \n"
+      "paddw       %%xmm4,%%xmm2                 \n"
+      "movdqa      %%xmm0,%%xmm4                 \n"
+      "shufps      $0x88,%%xmm2,%%xmm0           \n"
+      "shufps      $0xdd,%%xmm2,%%xmm4           \n"
+      "paddw       %%xmm4,%%xmm0                 \n"
+      "paddw       %%xmm7,%%xmm0                 \n"
+      "psrlw       $0x4,%%xmm0                   \n"
+      "packuswb    %%xmm0,%%xmm0                 \n"
+      "movq        %%xmm0,(%[dst])               \n"
+      "lea         0x8(%[dst]),%[dst]            \n"
+      "sub         $0x4,%[w]                     \n"
+      "jg          1b                            \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "xmm7");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_SSE2
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVX2
+void ScaleUVRowDown4Box_AVX2(const uint8_t* src_uv,
+                             ptrdiff_t src_stride,
+                             uint8_t* dst_uv,
+                             int dst_width) {
+  ptrdiff_t stride3;
+  asm volatile(
+      "vpxor       %%ymm6,%%ymm6,%%ymm6          \n"
+      "vpcmpeqw    %%ymm7,%%ymm7,%%ymm7          \n"
+      "vpsrlw      $0xf,%%ymm7,%%ymm7            \n"
+      "vpsllw      $0x3,%%ymm7,%%ymm7            \n"  // 0x0008
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "vmovdqu     (%[src]),%%ymm4               \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm0          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm1          \n"
+      "vmovdqu     0x20(%[src]),%%ymm4           \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm2          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm3          \n"
+      // Row 1
+      "vmovdqu     (%[src],%[stride],1),%%ymm4   \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm5          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm4          \n"
+      "vpaddw      %%ymm5,%%ymm0,%%ymm0          \n"
+      "vpaddw      %%ymm4,%%ymm1,%%ymm1          \n"
+      "vmovdqu     0x20(%[src],%[stride],1),%%ymm4 \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm5          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm4          \n"
+      "vpaddw      %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm4,%%ymm3,%%ymm3          \n"
+      // Row 2
+      "vmovdqu     (%[src],%[stride],2),%%ymm4   \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm5          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm4          \n"
+      "vpaddw      %%ymm5,%%ymm0,%%ymm0          \n"
+      "vpaddw      %%ymm4,%%ymm1,%%ymm1          \n"
+      "vmovdqu     0x20(%[src],%[stride],2),%%ymm4 \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm5          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm4          \n"
+      "vpaddw      %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm4,%%ymm3,%%ymm3          \n"
+      // Row 3
+      "vmovdqu     (%[src],%[stride3],1),%%ymm4  \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm5          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm4          \n"
+      "vpaddw      %%ymm5,%%ymm0,%%ymm0          \n"
+      "vpaddw      %%ymm4,%%ymm1,%%ymm1          \n"
+      "vmovdqu     0x20(%[src],%[stride3],1),%%ymm4 \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpunpcklbw  %%ymm6,%%ymm4,%%ymm5          \n"
+      "vpunpckhbw  %%ymm6,%%ymm4,%%ymm4          \n"
+      "vpaddw      %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddw      %%ymm4,%%ymm3,%%ymm3          \n"
+      // Fold 4 horizontal UV pairs per box into 8 dst UV pixels.
+      "vpunpcklqdq %%ymm1,%%ymm0,%%ymm4          \n"
+      "vpunpckhqdq %%ymm1,%%ymm0,%%ymm5          \n"
+      "vpaddw      %%ymm5,%%ymm4,%%ymm0          \n"
+      "vpunpcklqdq %%ymm3,%%ymm2,%%ymm4          \n"
+      "vpunpckhqdq %%ymm3,%%ymm2,%%ymm5          \n"
+      "vpaddw      %%ymm5,%%ymm4,%%ymm2          \n"
+      "vshufps     $0x88,%%ymm2,%%ymm0,%%ymm4    \n"
+      "vshufps     $0xdd,%%ymm2,%%ymm0,%%ymm5    \n"
+      "vpaddw      %%ymm5,%%ymm4,%%ymm0          \n"
+      "vpaddw      %%ymm7,%%ymm0,%%ymm0          \n"
+      "vpsrlw      $0x4,%%ymm0,%%ymm0            \n"
+      "vpackuswb   %%ymm0,%%ymm0,%%ymm0          \n"
+      "vextracti128 $0x1,%%ymm0,%%xmm1           \n"
+      "vpunpckldq  %%xmm1,%%xmm0,%%xmm0          \n"
+      "vmovdqu     %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+      "jg          1b                            \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "xmm7");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_AVX2
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVX512BW
+LIBYUV_TARGET_AVX512BW
+void ScaleUVRowDown4Box_AVX512BW(const uint8_t* src_uv,
+                                 ptrdiff_t src_stride,
+                                 uint8_t* dst_uv,
+                                 int dst_width) {
+  ptrdiff_t stride3 = src_stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vpternlogd  $0xff,%%zmm4,%%zmm4,%%zmm4    \n"
+      "vpsrlw      $0xf,%%zmm4,%%zmm5            \n"  // 0x00010001
+      "vpsrld      $0x1f,%%zmm4,%%zmm6           \n"
+      "vpabsb      %%zmm4,%%zmm4                 \n"  // 0x01010101
+      "vpslld      $0x3,%%zmm6,%%zmm6            \n"  // 0x00000008
+      "vbroadcasti32x4 %[shuf],%%zmm16           \n"
+      "sub         $0x10,%[w]                    \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0 (16 dst UV pixels = 128 bytes/row)
+      "vmovdqu8    (%[src]),%%zmm0               \n"
+      "vmovdqu8    0x40(%[src]),%%zmm1           \n"
+      "vpshufb     %%zmm16,%%zmm0,%%zmm0         \n"
+      "vpshufb     %%zmm16,%%zmm1,%%zmm1         \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vpmaddubsw  %%zmm4,%%zmm1,%%zmm1          \n"
+      // Row 1
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],1),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Row 2
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],2),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      // Row 3
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "vmovdqu8    0x40(%[src],%[stride3],1),%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpmaddubsw  %%zmm4,%%zmm3,%%zmm3          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddw      %%zmm3,%%zmm1,%%zmm1          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm1,%%zmm1          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm1,%%zmm1          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpsrld      $0x4,%%zmm1,%%zmm1            \n"
+      "vpmovdb     %%zmm0,%%xmm0                 \n"
+      "vpmovdb     %%zmm1,%%xmm1                 \n"
+      "vmovdqu32   %%xmm0,(%[dst])               \n"
+      "vmovdqu32   %%xmm1,0x10(%[dst])           \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x10,%[w]                    \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x8,%[w]                     \n"
+      "jl          3f                            \n"
+      "vmovdqu8    (%[src]),%%zmm0               \n"
+      "vpshufb     %%zmm16,%%zmm0,%%zmm0         \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,%%xmm0                 \n"
+      "vmovdqu32   %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+
+      "3:          \n"
+      "add         $0x8,%[w]                     \n"
+      "jle         99f                           \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovb       %k[temp],%%k1                 \n"
+      "vmovdqu64   (%[src]),%%zmm0%{%%k1%}%{z%}  \n"
+      "vpshufb     %%zmm16,%%zmm0,%%zmm0         \n"
+      "vpmaddubsw  %%zmm4,%%zmm0,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpmaddubsw  %%zmm4,%%zmm2,%%zmm2          \n"
+      "vpaddw      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpmaddwd    %%zmm5,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,%%xmm0                 \n"
+      "vmovdqu16   %%xmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(src_stride), [stride3] "r"(stride3),
+        [shuf] "m"(kShufUVDown4_AVX512)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "xmm16", "k1");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_AVX512BW
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_SSE2
+void ScaleUVRowDown4Box_16_SSE2(const uint16_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint16_t* dst_uv,
+                                int dst_width) {
+  ptrdiff_t stride = src_stride * 2;
+  ptrdiff_t stride3;
+  static const int32_t kRoundBias[4] = {-524280, -524280, -524280, -524280};
+  asm volatile(
+      "pxor        %%xmm5,%%xmm5                 \n"
+      "movdqu      %[bias],%%xmm6                \n"  // 8 - 524288
+      "pcmpeqw     %%xmm7,%%xmm7                 \n"
+      "psllw       $0xf,%%xmm7                   \n"  // 0x8000
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "movdqu      (%[src]),%%xmm0               \n"
+      "movdqa      %%xmm0,%%xmm2                 \n"
+      "punpcklwd   %%xmm5,%%xmm0                 \n"
+      "punpckhwd   %%xmm5,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src]),%%xmm1           \n"
+      "movdqa      %%xmm1,%%xmm2                 \n"
+      "punpcklwd   %%xmm5,%%xmm1                 \n"
+      "punpckhwd   %%xmm5,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm1                 \n"
+      // Row 1
+      "movdqu      (%[src],%[stride],1),%%xmm2   \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklwd   %%xmm5,%%xmm2                 \n"
+      "punpckhwd   %%xmm5,%%xmm3                 \n"
+      "paddd       %%xmm3,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src],%[stride],1),%%xmm2 \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklwd   %%xmm5,%%xmm2                 \n"
+      "punpckhwd   %%xmm5,%%xmm3                 \n"
+      "paddd       %%xmm3,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm1                 \n"
+      // Row 2
+      "movdqu      (%[src],%[stride],2),%%xmm2   \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklwd   %%xmm5,%%xmm2                 \n"
+      "punpckhwd   %%xmm5,%%xmm3                 \n"
+      "paddd       %%xmm3,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src],%[stride],2),%%xmm2 \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklwd   %%xmm5,%%xmm2                 \n"
+      "punpckhwd   %%xmm5,%%xmm3                 \n"
+      "paddd       %%xmm3,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm1                 \n"
+      // Row 3
+      "movdqu      (%[src],%[stride3],1),%%xmm2  \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklwd   %%xmm5,%%xmm2                 \n"
+      "punpckhwd   %%xmm5,%%xmm3                 \n"
+      "paddd       %%xmm3,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "movdqu      0x10(%[src],%[stride3],1),%%xmm2 \n"
+      "lea         0x20(%[src]),%[src]           \n"
+      "movdqa      %%xmm2,%%xmm3                 \n"
+      "punpcklwd   %%xmm5,%%xmm2                 \n"
+      "punpckhwd   %%xmm5,%%xmm3                 \n"
+      "paddd       %%xmm3,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm1                 \n"
+      // Fold (UV0+UV2) + (UV1+UV3) for px0 and px1.
+      "movdqa      %%xmm0,%%xmm2                 \n"
+      "punpcklqdq  %%xmm1,%%xmm0                 \n"
+      "punpckhqdq  %%xmm1,%%xmm2                 \n"
+      "paddd       %%xmm2,%%xmm0                 \n"
+      "paddd       %%xmm6,%%xmm0                 \n"
+      "psrad       $0x4,%%xmm0                   \n"
+      "packssdw    %%xmm0,%%xmm0                 \n"
+      "pxor        %%xmm7,%%xmm0                 \n"
+      "movq        %%xmm0,(%[dst])               \n"
+      "lea         0x8(%[dst]),%[dst]            \n"
+      "sub         $0x2,%[w]                     \n"
+      "jg          1b                            \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(stride), [bias] "m"(kRoundBias)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm5", "xmm6", "xmm7");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_16_SSE2
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_AVX2
+void ScaleUVRowDown4Box_16_AVX2(const uint16_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint16_t* dst_uv,
+                                int dst_width) {
+  ptrdiff_t stride = src_stride * 2;
+  ptrdiff_t stride3;
+  asm volatile(
+      "vpxor       %%ymm5,%%ymm5,%%ymm5          \n"
+      "vpcmpeqd    %%ymm6,%%ymm6,%%ymm6          \n"
+      "vpsrld      $0x1f,%%ymm6,%%ymm6           \n"
+      "vpslld      $0x3,%%ymm6,%%ymm6            \n"  // 8
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "vmovdqu     (%[src]),%%ymm2               \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm0          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src]),%%ymm2           \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm1          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Row 1
+      "vmovdqu     (%[src],%[stride],1),%%ymm2   \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm3          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src],%[stride],1),%%ymm2 \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm3          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Row 2
+      "vmovdqu     (%[src],%[stride],2),%%ymm2   \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm3          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src],%[stride],2),%%ymm2 \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm3          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Row 3
+      "vmovdqu     (%[src],%[stride3],1),%%ymm2  \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm3          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm0,%%ymm0          \n"
+      "vmovdqu     0x20(%[src],%[stride3],1),%%ymm2 \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpunpcklwd  %%ymm5,%%ymm2,%%ymm3          \n"
+      "vpunpckhwd  %%ymm5,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm2,%%ymm1,%%ymm1          \n"
+      // Fold & pack 4 UV_16 pixels.
+      "vpunpcklqdq %%ymm1,%%ymm0,%%ymm2          \n"
+      "vpunpckhqdq %%ymm1,%%ymm0,%%ymm3          \n"
+      "vpaddd      %%ymm3,%%ymm2,%%ymm2          \n"
+      "vpaddd      %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpsrld      $0x4,%%ymm2,%%ymm2            \n"
+      "vpackusdw   %%ymm2,%%ymm2,%%ymm2          \n"
+      "vextracti128 $0x1,%%ymm2,%%xmm3           \n"
+      "vpunpckldq  %%xmm3,%%xmm2,%%xmm2          \n"
+      "vmovdqu     %%xmm2,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x4,%[w]                     \n"
+      "jg          1b                            \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm5", "xmm6");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_16_AVX2
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_AVX512BW
+LIBYUV_TARGET_AVX512BW
+void ScaleUVRowDown4Box_16_AVX512BW(const uint16_t* src_uv,
+                                    ptrdiff_t src_stride,
+                                    uint16_t* dst_uv,
+                                    int dst_width) {
+  ptrdiff_t stride = src_stride * 2;
+  ptrdiff_t stride3 = stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vpxord      %%zmm5,%%zmm5,%%zmm5          \n"
+      "vpternlogd  $0xff,%%zmm6,%%zmm6,%%zmm6    \n"
+      "vpsrld      $0x1f,%%zmm6,%%zmm6           \n"
+      "vpslld      $0x3,%%zmm6,%%zmm6            \n"  // 8
+      "vmovdqu32   %[perm8],%%ymm16              \n"
+      "vmovdqu32   %[perm4],%%ymm17              \n"
+      "sub         $0x8,%[w]                     \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      // Row 0
+      "vmovdqu16   (%[src]),%%zmm2               \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm0          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   0x40(%[src]),%%zmm2           \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm1          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm1,%%zmm1          \n"
+      // Row 1
+      "vmovdqu16   (%[src],%[stride],1),%%zmm2   \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   0x40(%[src],%[stride],1),%%zmm2 \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm1,%%zmm1          \n"
+      // Row 2
+      "vmovdqu16   (%[src],%[stride],2),%%zmm2   \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   0x40(%[src],%[stride],2),%%zmm2 \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm1,%%zmm1          \n"
+      // Row 3
+      "vmovdqu16   (%[src],%[stride3],1),%%zmm2  \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   0x40(%[src],%[stride3],1),%%zmm2 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm1,%%zmm1          \n"
+      // Fold & pack 8 UV_16 pixels.
+      "vpunpcklqdq %%zmm1,%%zmm0,%%zmm2          \n"
+      "vpunpckhqdq %%zmm1,%%zmm0,%%zmm3          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm6,%%zmm2,%%zmm2          \n"
+      "vpsrld      $0x4,%%zmm2,%%zmm2            \n"
+      "vpmovdw     %%zmm2,%%ymm2                 \n"
+      "vpermd      %%ymm2,%%ymm16,%%ymm2         \n"
+      "vmovdqu32   %%ymm2,(%[dst])               \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x4,%[w]                     \n"
+      "jl          3f                            \n"
+      "vmovdqu16   (%[src]),%%zmm2               \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm0          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   (%[src],%[stride],1),%%zmm2   \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   (%[src],%[stride],2),%%zmm2   \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu16   (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpsrldq     $0x8,%%zmm0,%%zmm2            \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdw     %%zmm0,%%ymm0                 \n"
+      "vpermd      %%ymm0,%%ymm17,%%ymm0         \n"
+      "vmovdqu32   %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x4,%[w]                     \n"
+
+      "3:          \n"
+      "add         $0x4,%[w]                     \n"
+      "jle         99f                           \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovw       %k[temp],%%k1                 \n"
+      "shl         $0x2,%k[w]                    \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovw       %k[temp],%%k2                 \n"
+      "vmovdqu32   (%[src]),%%zmm2%{%%k2%}%{z%}  \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm0          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],1),%%zmm2%{%%k2%}%{z%} \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],2),%%zmm2%{%%k2%}%{z%} \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride3],1),%%zmm2%{%%k2%}%{z%} \n"
+      "vpunpcklwd  %%zmm5,%%zmm2,%%zmm3          \n"
+      "vpunpckhwd  %%zmm5,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm3,%%zmm2,%%zmm2          \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpsrldq     $0x8,%%zmm0,%%zmm2            \n"
+      "vpaddd      %%zmm2,%%zmm0,%%zmm0          \n"
+      "vpaddd      %%zmm6,%%zmm0,%%zmm0          \n"
+      "vpsrld      $0x4,%%zmm0,%%zmm0            \n"
+      "vpmovdw     %%zmm0,%%ymm0                 \n"
+      "vpermd      %%ymm0,%%ymm17,%%ymm0         \n"
+      "vmovdqu32   %%xmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(stride), [stride3] "r"(stride3),
+        [perm8] "m"(kPermDown4Box8_AVX512), [perm4] "m"(kPermDown4Box4_AVX512)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm5", "xmm6", "xmm16",
+        "xmm17", "k1", "k2");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_16_AVX512BW
+
 #endif  // defined(__x86_64__) || defined(__i386__)
 
 #ifdef __cplusplus

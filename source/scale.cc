@@ -507,198 +507,28 @@ static int ScalePlaneDown2_16_Depth(int src_width,
   return 0;
 }
 
-static int ScalePlaneDown4Box_16_Depth(int src_width,
-                                       int src_height,
-                                       int dst_width,
-                                       int dst_height,
-                                       ptrdiff_t src_stride,
-                                       ptrdiff_t dst_stride,
-                                       const uint16_t* src_ptr,
-                                       uint16_t* dst_ptr,
-                                       int depth) {
-  int y;
-  const int src_row_pixels = dst_width * 4;
-  const int mid_pixels = dst_width * 2;
-  const int src_tmp_stride = (src_row_pixels + 31) & ~31;
-  const int mid_tmp_stride = (mid_pixels + 31) & ~31;
-  const int dst_tmp_stride = (dst_width + 31) & ~31;
-  const int div_scale = 1 << depth;
-  const int mul_scale = 1 << (16 - depth);
-  const size_t buf_words = (size_t)src_tmp_stride * 2 +
-                           (size_t)mid_tmp_stride * 2 + (size_t)dst_tmp_stride;
-  ptrdiff_t row_stride = src_stride * 4;
-  (void)src_width;
-  (void)src_height;
-  align_buffer_64(row_buf, buf_words * sizeof(uint16_t));
-  if (!row_buf) {
-    return 1;
-  }
-  {
-    uint16_t* row0 = (uint16_t*)row_buf;
-    uint16_t* mid0 = row0 + (ptrdiff_t)src_tmp_stride * 2;
-    uint16_t* dst_tmp = mid0 + (ptrdiff_t)mid_tmp_stride * 2;
-    DivideRow_16Func DivideRow = GetDivideRow_16(src_row_pixels);
-    ScaleRowDown2_16Func ScaleRowDown2BoxMid =
-        GetScaleRowDown2_16(mid_pixels, kFilterBox);
-    ScaleRowDown2_16Func ScaleRowDown2BoxDst =
-        GetScaleRowDown2_16(dst_width, kFilterBox);
-    MultiplyRow_16Func MultiplyRow = GetMultiplyRow_16(dst_width);
-    for (y = 0; y < dst_height; ++y) {
-      DivideRow(src_ptr, row0, div_scale, src_row_pixels);
-      DivideRow(src_ptr + src_stride, row0 + src_tmp_stride, div_scale,
-                src_row_pixels);
-      ScaleRowDown2BoxMid(row0, src_tmp_stride, mid0, mid_pixels);
+typedef void (*ScaleRowDown4_16Func)(const uint16_t* src_ptr,
+                                     ptrdiff_t src_stride,
+                                     uint16_t* dst_ptr,
+                                     int dst_width);
 
-      DivideRow(src_ptr + src_stride * 2, row0, div_scale, src_row_pixels);
-      DivideRow(src_ptr + src_stride * 3, row0 + src_tmp_stride, div_scale,
-                src_row_pixels);
-      ScaleRowDown2BoxMid(row0, src_tmp_stride, mid0 + mid_tmp_stride,
-                          mid_pixels);
-
-      ScaleRowDown2BoxDst(mid0, mid_tmp_stride, dst_tmp, dst_width);
-      MultiplyRow(dst_tmp, dst_ptr, mul_scale, dst_width);
-      src_ptr += row_stride;
-      dst_ptr += dst_stride;
-    }
-  }
-  free_aligned_buffer_64(row_buf);
-  return 0;
-}
-
-static void ScalePlaneDown2_16(int src_width,
-                               int src_height,
-                               int dst_width,
-                               int dst_height,
-                               ptrdiff_t src_stride,
-                               ptrdiff_t dst_stride,
-                               const uint16_t* src_ptr,
-                               uint16_t* dst_ptr,
-                               enum FilterMode filtering) {
-  ScalePlaneDown2_16_Depth(src_width, src_height, dst_width, dst_height,
-                           src_stride, dst_stride, src_ptr, dst_ptr, filtering,
-                           16);
-}
-
-// Scale plane, 1/4
-// This is an optimized version for scaling down a plane to 1/4 of
-// its original size.
-
-static void ScalePlaneDown4(int src_width,
-                            int src_height,
-                            int dst_width,
-                            int dst_height,
-                            ptrdiff_t src_stride,
-                            ptrdiff_t dst_stride,
-                            const uint8_t* src_ptr,
-                            uint8_t* dst_ptr,
-                            enum FilterMode filtering) {
-  int y;
-  void (*ScaleRowDown4)(const uint8_t* src_ptr, ptrdiff_t src_stride,
-                        uint8_t* dst_ptr, int dst_width) =
-      filtering ? ScaleRowDown4Box_C : ScaleRowDown4_C;
-  ptrdiff_t row_stride = src_stride * 4;
-  (void)src_width;
-  (void)src_height;
-  if (!filtering) {
-    src_ptr += src_stride * 2;  // Point to row 2.
-    src_stride = 0;
-  }
-#if defined(HAS_SCALEROWDOWN4_NEON)
-  if (TestCpuFlag(kCpuHasNEON)) {
-    ScaleRowDown4 =
-        filtering ? ScaleRowDown4Box_Any_NEON : ScaleRowDown4_Any_NEON;
-    if (IS_ALIGNED(dst_width, 16)) {
-      ScaleRowDown4 = filtering ? ScaleRowDown4Box_NEON : ScaleRowDown4_NEON;
-    }
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_SSSE3)
-  if (TestCpuFlag(kCpuHasSSSE3)) {
-    ScaleRowDown4 =
-        filtering ? ScaleRowDown4Box_Any_SSSE3 : ScaleRowDown4_Any_SSSE3;
-    if (IS_ALIGNED(dst_width, 8)) {
-      ScaleRowDown4 = filtering ? ScaleRowDown4Box_SSSE3 : ScaleRowDown4_SSSE3;
-    }
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_AVX2)
-  if (TestCpuFlag(kCpuHasAVX2)) {
-    ScaleRowDown4 =
-        filtering ? ScaleRowDown4Box_Any_AVX2 : ScaleRowDown4_Any_AVX2;
-    if (IS_ALIGNED(dst_width, 16)) {
-      ScaleRowDown4 = filtering ? ScaleRowDown4Box_AVX2 : ScaleRowDown4_AVX2;
-    }
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_LSX)
-  if (TestCpuFlag(kCpuHasLSX)) {
-    ScaleRowDown4 =
-        filtering ? ScaleRowDown4Box_Any_LSX : ScaleRowDown4_Any_LSX;
-    if (IS_ALIGNED(dst_width, 8)) {
-      ScaleRowDown4 = filtering ? ScaleRowDown4Box_LSX : ScaleRowDown4_LSX;
-    }
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_LASX)
-  if (TestCpuFlag(kCpuHasLASX)) {
-    ScaleRowDown4 =
-        filtering ? ScaleRowDown4Box_Any_LASX : ScaleRowDown4_Any_LASX;
-    if (IS_ALIGNED(dst_width, 16)) {
-      ScaleRowDown4 = filtering ? ScaleRowDown4Box_LASX : ScaleRowDown4_LASX;
-    }
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_RVV)
-  if (TestCpuFlag(kCpuHasRVV)) {
-    ScaleRowDown4 = filtering ? ScaleRowDown4Box_RVV : ScaleRowDown4_RVV;
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_WASMSIMD)
-  if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    ScaleRowDown4 =
-        filtering ? ScaleRowDown4Box_Any_WASMSIMD : ScaleRowDown4_Any_WASMSIMD;
-    if (IS_ALIGNED(dst_width, 16)) {
-      ScaleRowDown4 =
-          filtering ? ScaleRowDown4Box_WASMSIMD : ScaleRowDown4_WASMSIMD;
-    }
-  }
-#endif
-#if defined(HAS_SCALEROWDOWN4_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    ScaleRowDown4 = filtering ? ScaleRowDown4Box_HVX : ScaleRowDown4_HVX;
-  }
-#endif
-
-  if (filtering == kFilterLinear) {
-    src_stride = 0;
-  }
-  for (y = 0; y < dst_height; ++y) {
-    ScaleRowDown4(src_ptr, src_stride, dst_ptr, dst_width);
-    src_ptr += row_stride;
-    dst_ptr += dst_stride;
-  }
-}
-
-static void ScalePlaneDown4_16(int src_width,
-                               int src_height,
-                               int dst_width,
-                               int dst_height,
-                               ptrdiff_t src_stride,
-                               ptrdiff_t dst_stride,
-                               const uint16_t* src_ptr,
-                               uint16_t* dst_ptr,
-                               enum FilterMode filtering) {
-  int y;
-  void (*ScaleRowDown4)(const uint16_t* src_ptr, ptrdiff_t src_stride,
-                        uint16_t* dst_ptr, int dst_width) =
+static ScaleRowDown4_16Func GetScaleRowDown4_16(int dst_width,
+                                                enum FilterMode filtering,
+                                                int allow_sme) {
+  ScaleRowDown4_16Func ScaleRowDown4 =
       filtering ? ScaleRowDown4Box_16_C : ScaleRowDown4_16_C;
-  ptrdiff_t row_stride = src_stride * 4;
-  (void)src_width;
-  (void)src_height;
-  if (!filtering) {
-    src_ptr += src_stride * 2;  // Point to row 2.
-    src_stride = 0;
+  (void)dst_width;
+  (void)allow_sme;
+#if defined(HAS_SCALEROWDOWN4_16_SSE2)
+  if (TestCpuFlag(kCpuHasSSE2)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_16_Any_SSE2 : ScaleRowDown4_16_Any_SSE2;
+    if (IS_ALIGNED(dst_width, 4)) {
+      ScaleRowDown4 =
+          filtering ? ScaleRowDown4Box_16_SSE2 : ScaleRowDown4_16_SSE2;
+    }
   }
+#endif
 #if defined(HAS_SCALEROWDOWN4_16_AVX2)
   if (TestCpuFlag(kCpuHasAVX2)) {
     ScaleRowDown4 =
@@ -709,6 +539,11 @@ static void ScalePlaneDown4_16(int src_width,
     }
   }
 #endif
+#if defined(HAS_SCALEROWDOWN4BOX_16_AVX512BW)
+  if (filtering && TestCpuFlag(kCpuHasAVX512BW)) {
+    ScaleRowDown4 = ScaleRowDown4Box_16_AVX512BW;
+  }
+#endif
 #if defined(HAS_SCALEROWDOWN4_16_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     ScaleRowDown4 =
@@ -717,6 +552,11 @@ static void ScalePlaneDown4_16(int src_width,
       ScaleRowDown4 =
           filtering ? ScaleRowDown4Box_16_NEON : ScaleRowDown4_16_NEON;
     }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4BOX_16_SME)
+  if (allow_sme && filtering && TestCpuFlag(kCpuHasSME)) {
+    ScaleRowDown4 = ScaleRowDown4Box_16_SME;
   }
 #endif
 #if defined(HAS_SCALEROWDOWN4_16_RVV) && defined(HAS_SCALEROWDOWN4BOX_16_RVV)
@@ -764,7 +604,218 @@ static void ScalePlaneDown4_16(int src_width,
     }
   }
 #endif
+  return ScaleRowDown4;
+}
 
+static int ScalePlaneDown4Box_16_Depth(int src_width,
+                                       int src_height,
+                                       int dst_width,
+                                       int dst_height,
+                                       ptrdiff_t src_stride,
+                                       ptrdiff_t dst_stride,
+                                       const uint16_t* src_ptr,
+                                       uint16_t* dst_ptr,
+                                       int depth) {
+  int y;
+  const int kChunk = 128;  // 512 src px x 4 rows = 4 KB stack buffer (L1).
+  const int kSrcChunkStride = kChunk * 4;
+  const int div_scale = 1 << depth;
+  const int mul_scale = 1 << (16 - depth);
+  const int tail_w = dst_width % kChunk;
+  ptrdiff_t row_stride = src_stride * 4;
+  DivideRow_16Func divide_chunk = GetDivideRow_16(kSrcChunkStride);
+  DivideRow_16Func divide_tail =
+      tail_w ? GetDivideRow_16(tail_w * 4) : divide_chunk;
+  // Avoid per-chunk NEON/SME streaming transitions inside tiled loop.
+  ScaleRowDown4_16Func down4_chunk = GetScaleRowDown4_16(kChunk, kFilterBox, 0);
+  ScaleRowDown4_16Func down4_tail =
+      tail_w ? GetScaleRowDown4_16(tail_w, kFilterBox, 0) : down4_chunk;
+  MultiplyRow_16Func mul_chunk = GetMultiplyRow_16(kChunk);
+  MultiplyRow_16Func mul_tail = tail_w ? GetMultiplyRow_16(tail_w) : mul_chunk;
+  SIMD_ALIGNED(uint16_t row_buf[4 * kChunk * 4]);
+  SIMD_ALIGNED(uint16_t dst_tmp[kChunk]);
+  (void)src_width;
+  (void)src_height;
+  for (y = 0; y < dst_height; ++y) {
+    int cx;
+    for (cx = 0; cx < dst_width; cx += kChunk) {
+      int cw = (cx + kChunk <= dst_width) ? kChunk : (dst_width - cx);
+      int sw = cw * 4;
+      const uint16_t* s = src_ptr + (ptrdiff_t)cx * 4;
+      DivideRow_16Func divide_fn = (cw == kChunk) ? divide_chunk : divide_tail;
+      ScaleRowDown4_16Func down4_fn = (cw == kChunk) ? down4_chunk : down4_tail;
+      MultiplyRow_16Func mul_fn = (cw == kChunk) ? mul_chunk : mul_tail;
+      divide_fn(s, row_buf, div_scale, sw);
+      divide_fn(s + src_stride, row_buf + kSrcChunkStride, div_scale, sw);
+      divide_fn(s + src_stride * 2, row_buf + kSrcChunkStride * 2, div_scale,
+                sw);
+      divide_fn(s + src_stride * 3, row_buf + kSrcChunkStride * 3, div_scale,
+                sw);
+      down4_fn(row_buf, kSrcChunkStride, dst_tmp, cw);
+      mul_fn(dst_tmp, dst_ptr + cx, mul_scale, cw);
+    }
+    src_ptr += row_stride;
+    dst_ptr += dst_stride;
+  }
+  return 0;
+}
+
+static void ScalePlaneDown2_16(int src_width,
+                               int src_height,
+                               int dst_width,
+                               int dst_height,
+                               ptrdiff_t src_stride,
+                               ptrdiff_t dst_stride,
+                               const uint16_t* src_ptr,
+                               uint16_t* dst_ptr,
+                               enum FilterMode filtering) {
+  ScalePlaneDown2_16_Depth(src_width, src_height, dst_width, dst_height,
+                           src_stride, dst_stride, src_ptr, dst_ptr, filtering,
+                           16);
+}
+
+// Scale plane, 1/4
+// This is an optimized version for scaling down a plane to 1/4 of
+// its original size.
+
+static void ScalePlaneDown4(int src_width,
+                            int src_height,
+                            int dst_width,
+                            int dst_height,
+                            ptrdiff_t src_stride,
+                            ptrdiff_t dst_stride,
+                            const uint8_t* src_ptr,
+                            uint8_t* dst_ptr,
+                            enum FilterMode filtering) {
+  int y;
+  void (*ScaleRowDown4)(const uint8_t* src_ptr, ptrdiff_t src_stride,
+                        uint8_t* dst_ptr, int dst_width) =
+      filtering ? ScaleRowDown4Box_C : ScaleRowDown4_C;
+  ptrdiff_t row_stride = src_stride * 4;
+  (void)src_width;
+  (void)src_height;
+  if (!filtering) {
+    src_ptr += src_stride * 2;  // Point to row 2.
+    src_stride = 0;
+  }
+#if defined(HAS_SCALEROWDOWN4_NEON)
+  if (TestCpuFlag(kCpuHasNEON)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_Any_NEON : ScaleRowDown4_Any_NEON;
+    if (filtering ? IS_ALIGNED(dst_width, 8) : IS_ALIGNED(dst_width, 16)) {
+      ScaleRowDown4 = filtering ? ScaleRowDown4Box_NEON : ScaleRowDown4_NEON;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4BOX_NEON_DOTPROD)
+  if (filtering && TestCpuFlag(kCpuHasNeonDotProd)) {
+    ScaleRowDown4 = ScaleRowDown4Box_Any_NEON_DotProd;
+    if (IS_ALIGNED(dst_width, 8)) {
+      ScaleRowDown4 = ScaleRowDown4Box_NEON_DotProd;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4BOX_SME)
+  if (filtering && TestCpuFlag(kCpuHasSME)) {
+    ScaleRowDown4 = ScaleRowDown4Box_SME;
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_SSSE3)
+  if (TestCpuFlag(kCpuHasSSSE3)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_Any_SSSE3 : ScaleRowDown4_Any_SSSE3;
+    if (IS_ALIGNED(dst_width, 8)) {
+      ScaleRowDown4 = filtering ? ScaleRowDown4Box_SSSE3 : ScaleRowDown4_SSSE3;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_AVX2)
+  if (TestCpuFlag(kCpuHasAVX2)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_Any_AVX2 : ScaleRowDown4_Any_AVX2;
+    if (IS_ALIGNED(dst_width, 16)) {
+      ScaleRowDown4 = filtering ? ScaleRowDown4Box_AVX2 : ScaleRowDown4_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4BOX_AVX512BW)
+  if (filtering && TestCpuFlag(kCpuHasAVX512BW)) {
+    ScaleRowDown4 = ScaleRowDown4Box_AVX512BW;
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4BOX_AVX512VNNI)
+  if (filtering && TestCpuFlag(kCpuHasAVX512VNNI)) {
+    ScaleRowDown4 = ScaleRowDown4Box_AVX512VNNI;
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_LSX)
+  if (TestCpuFlag(kCpuHasLSX)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_Any_LSX : ScaleRowDown4_Any_LSX;
+    if (IS_ALIGNED(dst_width, 8)) {
+      ScaleRowDown4 = filtering ? ScaleRowDown4Box_LSX : ScaleRowDown4_LSX;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_LASX)
+  if (TestCpuFlag(kCpuHasLASX)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_Any_LASX : ScaleRowDown4_Any_LASX;
+    if (IS_ALIGNED(dst_width, 16)) {
+      ScaleRowDown4 = filtering ? ScaleRowDown4Box_LASX : ScaleRowDown4_LASX;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_RVV)
+  if (TestCpuFlag(kCpuHasRVV)) {
+    ScaleRowDown4 = filtering ? ScaleRowDown4Box_RVV : ScaleRowDown4_RVV;
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_WASMSIMD)
+  if (TestCpuFlag(kCpuHasWASMSIMD)) {
+    ScaleRowDown4 =
+        filtering ? ScaleRowDown4Box_Any_WASMSIMD : ScaleRowDown4_Any_WASMSIMD;
+    if (filtering ? IS_ALIGNED(dst_width, 8) : IS_ALIGNED(dst_width, 16)) {
+      ScaleRowDown4 =
+          filtering ? ScaleRowDown4Box_WASMSIMD : ScaleRowDown4_WASMSIMD;
+    }
+  }
+#endif
+#if defined(HAS_SCALEROWDOWN4_HVX)
+  if (TestCpuFlag(kCpuHasHVX)) {
+    ScaleRowDown4 = filtering ? ScaleRowDown4Box_HVX : ScaleRowDown4_HVX;
+  }
+#endif
+
+  if (filtering == kFilterLinear) {
+    src_stride = 0;
+  }
+  for (y = 0; y < dst_height; ++y) {
+    ScaleRowDown4(src_ptr, src_stride, dst_ptr, dst_width);
+    src_ptr += row_stride;
+    dst_ptr += dst_stride;
+  }
+}
+
+static void ScalePlaneDown4_16(int src_width,
+                               int src_height,
+                               int dst_width,
+                               int dst_height,
+                               ptrdiff_t src_stride,
+                               ptrdiff_t dst_stride,
+                               const uint16_t* src_ptr,
+                               uint16_t* dst_ptr,
+                               enum FilterMode filtering) {
+  int y;
+  ScaleRowDown4_16Func ScaleRowDown4 =
+      GetScaleRowDown4_16(dst_width, filtering, 1);
+  ptrdiff_t row_stride = src_stride * 4;
+  (void)src_width;
+  (void)src_height;
+  if (!filtering) {
+    src_ptr += src_stride * 2;  // Point to row 2.
+    src_stride = 0;
+  }
   if (filtering == kFilterLinear) {
     src_stride = 0;
   }

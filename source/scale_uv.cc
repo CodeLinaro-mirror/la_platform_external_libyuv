@@ -963,9 +963,84 @@ static int ScaleUVDown2_16(int src_width,
 #endif  // HAS_SCALEUVDOWN2
 
 // ScaleUV, 1/4
-// This is an optimized version for scaling down a UV to 1/4 of
-// its original size.
+// Single-pass exact 4x4 box downsample for UV.
 #if HAS_SCALEUVDOWN4BOX
+static ScaleRowDown2_16Func GetScaleUVRowDown4Box_16(int dst_width,
+                                                     int allow_sme) {
+  ScaleRowDown2_16Func fn = ScaleUVRowDown4Box_16_C;
+  (void)dst_width;
+  (void)allow_sme;
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_SSE2)
+  if (TestCpuFlag(kCpuHasSSE2)) {
+    fn = ScaleUVRowDown4Box_16_Any_SSE2;
+    if (IS_ALIGNED(dst_width, 2)) {
+      fn = ScaleUVRowDown4Box_16_SSE2;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_AVX2)
+  if (TestCpuFlag(kCpuHasAVX2)) {
+    fn = ScaleUVRowDown4Box_16_Any_AVX2;
+    if (IS_ALIGNED(dst_width, 4)) {
+      fn = ScaleUVRowDown4Box_16_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_AVX512BW)
+  if (TestCpuFlag(kCpuHasAVX512BW)) {
+    fn = ScaleUVRowDown4Box_16_AVX512BW;
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_NEON)
+  if (TestCpuFlag(kCpuHasNEON)) {
+    fn = ScaleUVRowDown4Box_16_Any_NEON;
+    if (IS_ALIGNED(dst_width, 4)) {
+      fn = ScaleUVRowDown4Box_16_NEON;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_SME)
+  if (allow_sme && TestCpuFlag(kCpuHasSME)) {
+    fn = ScaleUVRowDown4Box_16_SME;
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_RVV)
+  if (TestCpuFlag(kCpuHasRVV)) {
+    fn = ScaleUVRowDown4Box_16_RVV;
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_HVX)
+  if (TestCpuFlag(kCpuHasHVX)) {
+    fn = ScaleUVRowDown4Box_16_HVX;
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_WASMSIMD)
+  if (TestCpuFlag(kCpuHasWASMSIMD)) {
+    fn = ScaleUVRowDown4Box_16_Any_WASMSIMD;
+    if (IS_ALIGNED(dst_width, 2)) {
+      fn = ScaleUVRowDown4Box_16_WASMSIMD;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_LSX)
+  if (TestCpuFlag(kCpuHasLSX)) {
+    fn = ScaleUVRowDown4Box_16_Any_LSX;
+    if (IS_ALIGNED(dst_width, 4)) {
+      fn = ScaleUVRowDown4Box_16_LSX;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_16_LASX)
+  if (TestCpuFlag(kCpuHasLASX)) {
+    fn = ScaleUVRowDown4Box_16_Any_LASX;
+    if (IS_ALIGNED(dst_width, 8)) {
+      fn = ScaleUVRowDown4Box_16_LASX;
+    }
+  }
+#endif
+  return fn;
+}
+
 static int ScaleUVDown4Box(int src_width,
                            int src_height,
                            int dst_width,
@@ -979,16 +1054,11 @@ static int ScaleUVDown4Box(int src_width,
                            int y,
                            int dy) {
   int j;
-  // Allocate 2 rows of UV.
-  const int row_size = (dst_width * 2 * 2 + 15) & ~15;
-  align_buffer_64(row, row_size * 2);
-  if (!row)
-    return 1;
   ptrdiff_t row_stride = src_stride * (dy >> 16);
-  void (*ScaleUVRowDown2)(const uint8_t* src_uv, ptrdiff_t src_stride,
-                          uint8_t* dst_uv, int dst_width) =
-      ScaleUVRowDown2Box_C;
-  // Advance to odd row, even column.
+  void (*ScaleUVRowDown4Box)(const uint8_t* src_uv, ptrdiff_t src_stride,
+                             uint8_t* dst_uv, int dst_width) =
+      ScaleUVRowDown4Box_C;
+  // Advance to start row/column.
   src_uv += (y >> 16) * src_stride + (x >> 16) * 2;
   (void)src_width;
   (void)src_height;
@@ -996,71 +1066,88 @@ static int ScaleUVDown4Box(int src_width,
   assert(dx == 65536 * 4);      // Test scale factor of 4.
   assert((dy & 0x3ffff) == 0);  // Test vertical scale is multiple of 4.
 
-#if defined(HAS_SCALEUVROWDOWN2BOX_AVX2)
+#if defined(HAS_SCALEUVROWDOWN4BOX_SSE2)
+  if (TestCpuFlag(kCpuHasSSE2)) {
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_SSE2;
+    if (IS_ALIGNED(dst_width, 4)) {
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_SSE2;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_AVX2)
   if (TestCpuFlag(kCpuHasAVX2)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_Any_AVX2;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_AVX2;
     if (IS_ALIGNED(dst_width, 8)) {
-      ScaleUVRowDown2 = ScaleUVRowDown2Box_AVX2;
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_AVX2;
     }
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_NEON)
+#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512BW)
+  if (TestCpuFlag(kCpuHasAVX512BW)) {
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_AVX512BW;
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_Any_NEON;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_NEON;
     if (IS_ALIGNED(dst_width, 8)) {
-      ScaleUVRowDown2 = ScaleUVRowDown2Box_NEON;
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_NEON;
     }
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_SME)
+#if defined(HAS_SCALEUVROWDOWN4BOX_NEON_DOTPROD)
+  if (TestCpuFlag(kCpuHasNeonDotProd)) {
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_NEON_DotProd;
+    if (IS_ALIGNED(dst_width, 8)) {
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_NEON_DotProd;
+    }
+  }
+#endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_SME)
   if (TestCpuFlag(kCpuHasSME)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_SME;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_SME;
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_RVV)
+#if defined(HAS_SCALEUVROWDOWN4BOX_RVV)
   if (TestCpuFlag(kCpuHasRVV)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_RVV;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_RVV;
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_HVX)
+#if defined(HAS_SCALEUVROWDOWN4BOX_HVX)
   if (TestCpuFlag(kCpuHasHVX)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_HVX;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_HVX;
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_WASMSIMD)
+#if defined(HAS_SCALEUVROWDOWN4BOX_WASMSIMD)
   if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_Any_WASMSIMD;
-    if (IS_ALIGNED(dst_width, 8)) {
-      ScaleUVRowDown2 = ScaleUVRowDown2Box_WASMSIMD;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_WASMSIMD;
+    if (IS_ALIGNED(dst_width, 4)) {
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_WASMSIMD;
     }
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_LSX)
+#if defined(HAS_SCALEUVROWDOWN4BOX_LSX)
   if (TestCpuFlag(kCpuHasLSX)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_Any_LSX;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_LSX;
     if (IS_ALIGNED(dst_width, 8)) {
-      ScaleUVRowDown2 = ScaleUVRowDown2Box_LSX;
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_LSX;
     }
   }
 #endif
-#if defined(HAS_SCALEUVROWDOWN2BOX_LASX)
+#if defined(HAS_SCALEUVROWDOWN4BOX_LASX)
   if (TestCpuFlag(kCpuHasLASX)) {
-    ScaleUVRowDown2 = ScaleUVRowDown2Box_Any_LASX;
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_LASX;
     if (IS_ALIGNED(dst_width, 16)) {
-      ScaleUVRowDown2 = ScaleUVRowDown2Box_LASX;
+      ScaleUVRowDown4Box = ScaleUVRowDown4Box_LASX;
     }
   }
 #endif
 
   for (j = 0; j < dst_height; ++j) {
-    ScaleUVRowDown2(src_uv, src_stride, row, dst_width * 2);
-    ScaleUVRowDown2(src_uv + src_stride * 2, src_stride, row + row_size,
-                    dst_width * 2);
-    ScaleUVRowDown2(row, row_size, dst_uv, dst_width);
+    ScaleUVRowDown4Box(src_uv, src_stride, dst_uv, dst_width);
     src_uv += row_stride;
     dst_uv += dst_stride;
   }
-  free_aligned_buffer_64(row);
   return 0;
 }
 
@@ -1078,10 +1165,8 @@ static int ScaleUVDown4Box_16(int src_width,
                               int dy,
                               int depth) {
   int j;
-  const int src_row_pixels = dst_width * 4;
-  const int mid_pixels = dst_width * 2;
   ptrdiff_t row_stride = src_stride * (dy >> 16);
-  // Advance to odd row, even column.
+  // Advance to start row/column.
   src_uv += (y >> 16) * src_stride + (x >> 16) * 2;
   (void)src_width;
   (void)src_height;
@@ -1089,83 +1174,65 @@ static int ScaleUVDown4Box_16(int src_width,
   assert(dx == 65536 * 4);      // Test scale factor of 4.
   assert((dy & 0x3ffff) == 0);  // Test vertical scale is multiple of 4.
 
-  SplitUVRow_16Func SplitUVRow = NULL;
-  ScaleRowDown2_16Func ScaleRowDown2BoxMid = NULL;
-  ScaleRowDown2_16Func ScaleRowDown2BoxDst = NULL;
-  MergeUVRow_16Func MergeUVRow = NULL;
-  int use_c_down2 = 0;
-#if defined(__aarch64__)
-  use_c_down2 = (depth == 16);
-#endif
-  if (!use_c_down2) {
-    SplitUVRow = GetSplitUVRow_16(src_row_pixels);
-    ScaleRowDown2BoxMid = GetScaleRowDown2Box_16(mid_pixels);
-    ScaleRowDown2BoxDst = GetScaleRowDown2Box_16(dst_width);
-    MergeUVRow = GetMergeUVRow_16(dst_width);
-    use_c_down2 =
-        (depth == 16 &&
-         (SplitUVRow == SplitUVRow_16_C || MergeUVRow == MergeUVRow_16_C ||
-          ScaleRowDown2BoxMid == ScaleRowDown2Box_16_C));
-  }
-  if (use_c_down2) {
-    const int row_words = (dst_width * 2 * 2 + 15) & ~15;
-    align_buffer_64(mid_buf, (size_t)row_words * 2 * sizeof(uint16_t));
-    if (!mid_buf) {
-      return 1;
-    }
-    uint16_t* mid = (uint16_t*)mid_buf;
+  if (depth == 16) {
+    ScaleRowDown2_16Func ScaleUVRowDown4Box_16 =
+        GetScaleUVRowDown4Box_16(dst_width, 1);
     for (j = 0; j < dst_height; ++j) {
-      ScaleUVRowDown2Box_16_C(src_uv, src_stride, mid, mid_pixels);
-      ScaleUVRowDown2Box_16_C(src_uv + src_stride * 2, src_stride,
-                              mid + row_words, mid_pixels);
-      ScaleUVRowDown2Box_16_C(mid, row_words, dst_uv, dst_width);
+      ScaleUVRowDown4Box_16(src_uv, src_stride, dst_uv, dst_width);
       src_uv += row_stride;
       dst_uv += dst_stride;
     }
-    free_aligned_buffer_64(mid_buf);
     return 0;
   }
 
+  // MSB-aligned sub-16-bit UV (e.g. P010/P210/P410): stack-tiled single-pass
+  // DivideRow_16 -> ScaleUVRowDown4Box_16 -> MultiplyRow_16 (zero heap malloc,
+  // exact 4x4 box without UV split/merge).
   {
-    const int src_tmp_stride = (src_row_pixels + 31) & ~31;
-    const int mid_tmp_stride = (mid_pixels + 31) & ~31;
-    const int dst_tmp_stride = (dst_width + 31) & ~31;
-    const size_t buf_words = (size_t)src_tmp_stride * 4 +
-                             (size_t)mid_tmp_stride * 4 +
-                             (size_t)dst_tmp_stride * 2;
-    align_buffer_64(row, buf_words * sizeof(uint16_t));
-    if (!row) {
-      return 1;
-    }
-    uint16_t* u0 = (uint16_t*)row;
-    uint16_t* v0 = u0 + (ptrdiff_t)src_tmp_stride * 2;
-    uint16_t* mid_u0 = v0 + (ptrdiff_t)src_tmp_stride * 2;
-    uint16_t* mid_v0 = mid_u0 + (ptrdiff_t)mid_tmp_stride * 2;
-    uint16_t* du = mid_v0 + (ptrdiff_t)mid_tmp_stride * 2;
-    uint16_t* dv = du + dst_tmp_stride;
+    const int kChunk = 64;  // 256 src UV px x 4 rows = 4 KB stack buffer (L1).
+    const int kSrcChunkStride = kChunk * 8;
+    const int div_scale = 1 << depth;
+    const int mul_scale = 1 << (16 - depth);
+    const int tail_w = dst_width % kChunk;
+    DivideRow_16Func divide_chunk = GetDivideRow_16(kSrcChunkStride);
+    DivideRow_16Func divide_tail =
+        tail_w ? GetDivideRow_16(tail_w * 8) : divide_chunk;
+    // Avoid per-chunk NEON/SME streaming transitions inside tiled loop.
+    ScaleRowDown2_16Func down4_chunk = GetScaleUVRowDown4Box_16(kChunk, 0);
+    ScaleRowDown2_16Func down4_tail =
+        tail_w ? GetScaleUVRowDown4Box_16(tail_w, 0) : down4_chunk;
+    MultiplyRow_16Func mul_chunk = GetMultiplyRow_16(kChunk * 2);
+    MultiplyRow_16Func mul_tail =
+        tail_w ? GetMultiplyRow_16(tail_w * 2) : mul_chunk;
+    SIMD_ALIGNED(uint16_t uv_buf[4 * kChunk * 8]);
+    SIMD_ALIGNED(uint16_t dst_tmp[kChunk * 2]);
 
     for (j = 0; j < dst_height; ++j) {
-      SplitUVRow(src_uv, u0, v0, depth, src_row_pixels);
-      SplitUVRow(src_uv + src_stride, u0 + src_tmp_stride, v0 + src_tmp_stride,
-                 depth, src_row_pixels);
-      ScaleRowDown2BoxMid(u0, src_tmp_stride, mid_u0, mid_pixels);
-      ScaleRowDown2BoxMid(v0, src_tmp_stride, mid_v0, mid_pixels);
+      int cx;
+      for (cx = 0; cx < dst_width; cx += kChunk) {
+        int cw = (cx + kChunk <= dst_width) ? kChunk : (dst_width - cx);
+        int sw_words = cw * 8;
+        int dw_words = cw * 2;
+        const uint16_t* s = src_uv + (ptrdiff_t)cx * 8;
+        DivideRow_16Func divide_fn =
+            (cw == kChunk) ? divide_chunk : divide_tail;
+        ScaleRowDown2_16Func down4_fn =
+            (cw == kChunk) ? down4_chunk : down4_tail;
+        MultiplyRow_16Func mul_fn = (cw == kChunk) ? mul_chunk : mul_tail;
 
-      SplitUVRow(src_uv + src_stride * 2, u0, v0, depth, src_row_pixels);
-      SplitUVRow(src_uv + src_stride * 3, u0 + src_tmp_stride,
-                 v0 + src_tmp_stride, depth, src_row_pixels);
-      ScaleRowDown2BoxMid(u0, src_tmp_stride, mid_u0 + mid_tmp_stride,
-                          mid_pixels);
-      ScaleRowDown2BoxMid(v0, src_tmp_stride, mid_v0 + mid_tmp_stride,
-                          mid_pixels);
-
-      ScaleRowDown2BoxDst(mid_u0, mid_tmp_stride, du, dst_width);
-      ScaleRowDown2BoxDst(mid_v0, mid_tmp_stride, dv, dst_width);
-      MergeUVRow(du, dv, dst_uv, depth, dst_width);
+        divide_fn(s, uv_buf, div_scale, sw_words);
+        divide_fn(s + src_stride, uv_buf + kSrcChunkStride, div_scale,
+                  sw_words);
+        divide_fn(s + src_stride * 2, uv_buf + kSrcChunkStride * 2, div_scale,
+                  sw_words);
+        divide_fn(s + src_stride * 3, uv_buf + kSrcChunkStride * 3, div_scale,
+                  sw_words);
+        down4_fn(uv_buf, kSrcChunkStride, dst_tmp, cw);
+        mul_fn(dst_tmp, dst_uv + (ptrdiff_t)cx * 2, mul_scale, dw_words);
+      }
       src_uv += row_stride;
       dst_uv += dst_stride;
     }
-    free_aligned_buffer_64(row);
   }
   return 0;
 }

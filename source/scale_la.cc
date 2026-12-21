@@ -6355,6 +6355,582 @@ void ScaleAddCols_Large_16_LASX(int dst_width,
 }
 #endif  // HAS_SCALEADDCOLS_LARGE_16_LASX
 
+#ifdef HAS_SCALEARGBROWDOWN4BOX_LSX
+void ScaleARGBRowDown4Box_LSX(const uint8_t* src_argb,
+                              ptrdiff_t src_stride,
+                              uint8_t* dst_argb,
+                              int dst_width) {
+  const uint8_t* p1 = src_argb + src_stride;
+  const uint8_t* p2 = p1 + src_stride;
+  const uint8_t* p3 = p2 + src_stride;
+  asm volatile(
+      "srai.w           %[w], %[w], 2                  \n"
+      "blez             %[w], 2f                       \n"
+
+      "1:                                              \n"
+      // Accumulate 4 rows vertically per 16B chunk, then fold horizontally once.
+      "vld              $vr0, %[p0], 0                 \n"
+      "vld              $vr1, %[p1], 0                 \n"
+      "vld              $vr2, %[p2], 0                 \n"
+      "vld              $vr3, %[p3], 0                 \n"
+      "vaddwev.h.bu     $vr8, $vr0, $vr1               \n"
+      "vaddwod.h.bu     $vr9, $vr0, $vr1               \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr8, $vr8, $vr4               \n"
+      "vadd.h           $vr9, $vr9, $vr5               \n"
+      "vld              $vr0, %[p0], 16                \n"
+      "vld              $vr1, %[p1], 16                \n"
+      "vld              $vr2, %[p2], 16                \n"
+      "vld              $vr3, %[p3], 16                \n"
+      "vaddwev.h.bu     $vr10, $vr0, $vr1              \n"
+      "vaddwod.h.bu     $vr11, $vr0, $vr1              \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr10, $vr10, $vr4             \n"
+      "vadd.h           $vr11, $vr11, $vr5             \n"
+      "vld              $vr0, %[p0], 32                \n"
+      "vld              $vr1, %[p1], 32                \n"
+      "vld              $vr2, %[p2], 32                \n"
+      "vld              $vr3, %[p3], 32                \n"
+      "vaddwev.h.bu     $vr12, $vr0, $vr1              \n"
+      "vaddwod.h.bu     $vr13, $vr0, $vr1              \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr12, $vr12, $vr4             \n"
+      "vadd.h           $vr13, $vr13, $vr5             \n"
+      "vld              $vr0, %[p0], 48                \n"
+      "vld              $vr1, %[p1], 48                \n"
+      "vld              $vr2, %[p2], 48                \n"
+      "vld              $vr3, %[p3], 48                \n"
+      "vaddwev.h.bu     $vr14, $vr0, $vr1              \n"
+      "vaddwod.h.bu     $vr15, $vr0, $vr1              \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr14, $vr14, $vr4             \n"
+      "vadd.h           $vr15, $vr15, $vr5             \n"
+      // Fold BR ($vr8,$vr10,$vr12,$vr14) -> $vr8
+      "vpickev.w        $vr0, $vr10, $vr8              \n"
+      "vpickod.w        $vr1, $vr10, $vr8              \n"
+      "vadd.h           $vr0, $vr0, $vr1               \n"
+      "vpickev.w        $vr2, $vr14, $vr12             \n"
+      "vpickod.w        $vr3, $vr14, $vr12             \n"
+      "vadd.h           $vr2, $vr2, $vr3               \n"
+      "vpickev.w        $vr4, $vr2, $vr0               \n"
+      "vpickod.w        $vr5, $vr2, $vr0               \n"
+      "vadd.h           $vr8, $vr4, $vr5               \n"
+      // Fold GA ($vr9,$vr11,$vr13,$vr15) -> $vr9
+      "vpickev.w        $vr0, $vr11, $vr9              \n"
+      "vpickod.w        $vr1, $vr11, $vr9              \n"
+      "vadd.h           $vr0, $vr0, $vr1               \n"
+      "vpickev.w        $vr2, $vr15, $vr13             \n"
+      "vpickod.w        $vr3, $vr15, $vr13             \n"
+      "vadd.h           $vr2, $vr2, $vr3               \n"
+      "vpickev.w        $vr4, $vr2, $vr0               \n"
+      "vpickod.w        $vr5, $vr2, $vr0               \n"
+      "vadd.h           $vr9, $vr4, $vr5               \n"
+      "vsrlri.h         $vr8, $vr8, 4                  \n"
+      "vsrlri.h         $vr9, $vr9, 4                  \n"
+      "vpackev.b        $vr8, $vr9, $vr8               \n"
+      "vst              $vr8, %[dst], 0                \n"
+      "addi.d           %[p0], %[p0], 64               \n"
+      "addi.d           %[p1], %[p1], 64               \n"
+      "addi.d           %[p2], %[p2], 64               \n"
+      "addi.d           %[p3], %[p3], 64               \n"
+      "addi.d           %[dst], %[dst], 16             \n"
+      "addi.w           %[w], %[w], -1                 \n"
+      "bnez             %[w], 1b                       \n"
+
+      "2:                                              \n"
+      : [p0] "+r"(src_argb), [p1] "+r"(p1), [p2] "+r"(p2), [p3] "+r"(p3),
+        [dst] "+r"(dst_argb), [w] "+r"(dst_width)
+      :
+      : "memory", "$vr0", "$vr1", "$vr2", "$vr3", "$vr4", "$vr5", "$vr8",
+        "$vr9", "$vr10", "$vr11", "$vr12", "$vr13", "$vr14", "$vr15");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_LSX
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_LSX
+void ScaleUVRowDown4Box_LSX(const uint8_t* src_uv,
+                            ptrdiff_t src_stride,
+                            uint8_t* dst_uv,
+                            int dst_width) {
+  const uint8_t* p1 = src_uv + src_stride;
+  const uint8_t* p2 = p1 + src_stride;
+  const uint8_t* p3 = p2 + src_stride;
+  asm volatile(
+      "srai.w           %[w], %[w], 3                  \n"
+      "blez             %[w], 2f                       \n"
+
+      "1:                                              \n"
+      // Accumulate 4 rows vertically per 16B chunk, then fold horizontally once.
+      "vld              $vr0, %[p0], 0                 \n"
+      "vld              $vr1, %[p1], 0                 \n"
+      "vld              $vr2, %[p2], 0                 \n"
+      "vld              $vr3, %[p3], 0                 \n"
+      "vaddwev.h.bu     $vr8, $vr0, $vr1               \n"
+      "vaddwod.h.bu     $vr9, $vr0, $vr1               \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr8, $vr8, $vr4               \n"
+      "vadd.h           $vr9, $vr9, $vr5               \n"
+      "vld              $vr0, %[p0], 16                \n"
+      "vld              $vr1, %[p1], 16                \n"
+      "vld              $vr2, %[p2], 16                \n"
+      "vld              $vr3, %[p3], 16                \n"
+      "vaddwev.h.bu     $vr10, $vr0, $vr1              \n"
+      "vaddwod.h.bu     $vr11, $vr0, $vr1              \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr10, $vr10, $vr4             \n"
+      "vadd.h           $vr11, $vr11, $vr5             \n"
+      "vld              $vr0, %[p0], 32                \n"
+      "vld              $vr1, %[p1], 32                \n"
+      "vld              $vr2, %[p2], 32                \n"
+      "vld              $vr3, %[p3], 32                \n"
+      "vaddwev.h.bu     $vr12, $vr0, $vr1              \n"
+      "vaddwod.h.bu     $vr13, $vr0, $vr1              \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr12, $vr12, $vr4             \n"
+      "vadd.h           $vr13, $vr13, $vr5             \n"
+      "vld              $vr0, %[p0], 48                \n"
+      "vld              $vr1, %[p1], 48                \n"
+      "vld              $vr2, %[p2], 48                \n"
+      "vld              $vr3, %[p3], 48                \n"
+      "vaddwev.h.bu     $vr14, $vr0, $vr1              \n"
+      "vaddwod.h.bu     $vr15, $vr0, $vr1              \n"
+      "vaddwev.h.bu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.h.bu     $vr5, $vr2, $vr3               \n"
+      "vadd.h           $vr14, $vr14, $vr4             \n"
+      "vadd.h           $vr15, $vr15, $vr5             \n"
+      // Fold U ($vr8,$vr10,$vr12,$vr14) -> $vr8
+      "vpickev.h        $vr0, $vr10, $vr8              \n"
+      "vpickod.h        $vr1, $vr10, $vr8              \n"
+      "vadd.h           $vr0, $vr0, $vr1               \n"
+      "vpickev.h        $vr2, $vr14, $vr12             \n"
+      "vpickod.h        $vr3, $vr14, $vr12             \n"
+      "vadd.h           $vr2, $vr2, $vr3               \n"
+      "vpickev.h        $vr4, $vr2, $vr0               \n"
+      "vpickod.h        $vr5, $vr2, $vr0               \n"
+      "vadd.h           $vr8, $vr4, $vr5               \n"
+      // Fold V ($vr9,$vr11,$vr13,$vr15) -> $vr9
+      "vpickev.h        $vr0, $vr11, $vr9              \n"
+      "vpickod.h        $vr1, $vr11, $vr9              \n"
+      "vadd.h           $vr0, $vr0, $vr1               \n"
+      "vpickev.h        $vr2, $vr15, $vr13             \n"
+      "vpickod.h        $vr3, $vr15, $vr13             \n"
+      "vadd.h           $vr2, $vr2, $vr3               \n"
+      "vpickev.h        $vr4, $vr2, $vr0               \n"
+      "vpickod.h        $vr5, $vr2, $vr0               \n"
+      "vadd.h           $vr9, $vr4, $vr5               \n"
+      "vsrlri.h         $vr8, $vr8, 4                  \n"
+      "vsrlri.h         $vr9, $vr9, 4                  \n"
+      "vpackev.b        $vr8, $vr9, $vr8               \n"
+      "vst              $vr8, %[dst], 0                \n"
+      "addi.d           %[p0], %[p0], 64               \n"
+      "addi.d           %[p1], %[p1], 64               \n"
+      "addi.d           %[p2], %[p2], 64               \n"
+      "addi.d           %[p3], %[p3], 64               \n"
+      "addi.d           %[dst], %[dst], 16             \n"
+      "addi.w           %[w], %[w], -1                 \n"
+      "bnez             %[w], 1b                       \n"
+
+      "2:                                              \n"
+      : [p0] "+r"(src_uv), [p1] "+r"(p1), [p2] "+r"(p2), [p3] "+r"(p3),
+        [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "$vr0", "$vr1", "$vr2", "$vr3", "$vr4", "$vr5", "$vr8",
+        "$vr9", "$vr10", "$vr11", "$vr12", "$vr13", "$vr14", "$vr15");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_LSX
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_LSX
+void ScaleUVRowDown4Box_16_LSX(const uint16_t* src_uv,
+                               ptrdiff_t src_stride,
+                               uint16_t* dst_uv,
+                               int dst_width) {
+  const uint16_t* p1 = src_uv + src_stride;
+  const uint16_t* p2 = p1 + src_stride;
+  const uint16_t* p3 = p2 + src_stride;
+  asm volatile(
+      "srai.w           %[w], %[w], 2                  \n"
+      "blez             %[w], 2f                       \n"
+
+      "1:                                              \n"
+      // Accumulate 4 rows vertically per 16B chunk, then fold horizontally once.
+      "vld              $vr0, %[p0], 0                 \n"
+      "vld              $vr1, %[p1], 0                 \n"
+      "vld              $vr2, %[p2], 0                 \n"
+      "vld              $vr3, %[p3], 0                 \n"
+      "vaddwev.w.hu     $vr8, $vr0, $vr1               \n"
+      "vaddwod.w.hu     $vr9, $vr0, $vr1               \n"
+      "vaddwev.w.hu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.w.hu     $vr5, $vr2, $vr3               \n"
+      "vadd.w           $vr8, $vr8, $vr4               \n"
+      "vadd.w           $vr9, $vr9, $vr5               \n"
+      "vld              $vr0, %[p0], 16                \n"
+      "vld              $vr1, %[p1], 16                \n"
+      "vld              $vr2, %[p2], 16                \n"
+      "vld              $vr3, %[p3], 16                \n"
+      "vaddwev.w.hu     $vr10, $vr0, $vr1              \n"
+      "vaddwod.w.hu     $vr11, $vr0, $vr1              \n"
+      "vaddwev.w.hu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.w.hu     $vr5, $vr2, $vr3               \n"
+      "vadd.w           $vr10, $vr10, $vr4             \n"
+      "vadd.w           $vr11, $vr11, $vr5             \n"
+      "vld              $vr0, %[p0], 32                \n"
+      "vld              $vr1, %[p1], 32                \n"
+      "vld              $vr2, %[p2], 32                \n"
+      "vld              $vr3, %[p3], 32                \n"
+      "vaddwev.w.hu     $vr12, $vr0, $vr1              \n"
+      "vaddwod.w.hu     $vr13, $vr0, $vr1              \n"
+      "vaddwev.w.hu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.w.hu     $vr5, $vr2, $vr3               \n"
+      "vadd.w           $vr12, $vr12, $vr4             \n"
+      "vadd.w           $vr13, $vr13, $vr5             \n"
+      "vld              $vr0, %[p0], 48                \n"
+      "vld              $vr1, %[p1], 48                \n"
+      "vld              $vr2, %[p2], 48                \n"
+      "vld              $vr3, %[p3], 48                \n"
+      "vaddwev.w.hu     $vr14, $vr0, $vr1              \n"
+      "vaddwod.w.hu     $vr15, $vr0, $vr1              \n"
+      "vaddwev.w.hu     $vr4, $vr2, $vr3               \n"
+      "vaddwod.w.hu     $vr5, $vr2, $vr3               \n"
+      "vadd.w           $vr14, $vr14, $vr4             \n"
+      "vadd.w           $vr15, $vr15, $vr5             \n"
+      // Fold U ($vr8,$vr10,$vr12,$vr14) -> $vr8
+      "vpickev.w        $vr0, $vr10, $vr8              \n"
+      "vpickod.w        $vr1, $vr10, $vr8              \n"
+      "vadd.w           $vr0, $vr0, $vr1               \n"
+      "vpickev.w        $vr2, $vr14, $vr12             \n"
+      "vpickod.w        $vr3, $vr14, $vr12             \n"
+      "vadd.w           $vr2, $vr2, $vr3               \n"
+      "vpickev.w        $vr4, $vr2, $vr0               \n"
+      "vpickod.w        $vr5, $vr2, $vr0               \n"
+      "vadd.w           $vr8, $vr4, $vr5               \n"
+      // Fold V ($vr9,$vr11,$vr13,$vr15) -> $vr9
+      "vpickev.w        $vr0, $vr11, $vr9              \n"
+      "vpickod.w        $vr1, $vr11, $vr9              \n"
+      "vadd.w           $vr0, $vr0, $vr1               \n"
+      "vpickev.w        $vr2, $vr15, $vr13             \n"
+      "vpickod.w        $vr3, $vr15, $vr13             \n"
+      "vadd.w           $vr2, $vr2, $vr3               \n"
+      "vpickev.w        $vr4, $vr2, $vr0               \n"
+      "vpickod.w        $vr5, $vr2, $vr0               \n"
+      "vadd.w           $vr9, $vr4, $vr5               \n"
+      "vsrlri.w         $vr8, $vr8, 4                  \n"
+      "vsrlri.w         $vr9, $vr9, 4                  \n"
+      "vpackev.h        $vr8, $vr9, $vr8               \n"
+      "vst              $vr8, %[dst], 0                \n"
+      "addi.d           %[p0], %[p0], 64               \n"
+      "addi.d           %[p1], %[p1], 64               \n"
+      "addi.d           %[p2], %[p2], 64               \n"
+      "addi.d           %[p3], %[p3], 64               \n"
+      "addi.d           %[dst], %[dst], 16             \n"
+      "addi.w           %[w], %[w], -1                 \n"
+      "bnez             %[w], 1b                       \n"
+
+      "2:                                              \n"
+      : [p0] "+r"(src_uv), [p1] "+r"(p1), [p2] "+r"(p2), [p3] "+r"(p3),
+        [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "$vr0", "$vr1", "$vr2", "$vr3", "$vr4", "$vr5", "$vr8",
+        "$vr9", "$vr10", "$vr11", "$vr12", "$vr13", "$vr14", "$vr15");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_16_LSX
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_LASX
+void ScaleARGBRowDown4Box_LASX(const uint8_t* src_argb,
+                               ptrdiff_t src_stride,
+                               uint8_t* dst_argb,
+                               int dst_width) {
+  const uint8_t* p1 = src_argb + src_stride;
+  const uint8_t* p2 = p1 + src_stride;
+  const uint8_t* p3 = p2 + src_stride;
+  asm volatile(
+      "srai.w           %[w], %[w], 3                  \n"
+      "blez             %[w], 2f                       \n"
+
+      "1:                                              \n"
+      // Accumulate 4 rows vertically per 32B chunk, then fold horizontally once.
+      "xvld             $xr0, %[p0], 0                 \n"
+      "xvld             $xr1, %[p1], 0                 \n"
+      "xvld             $xr2, %[p2], 0                 \n"
+      "xvld             $xr3, %[p3], 0                 \n"
+      "xvaddwev.h.bu    $xr8, $xr0, $xr1               \n"
+      "xvaddwod.h.bu    $xr9, $xr0, $xr1               \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr8, $xr8, $xr4               \n"
+      "xvadd.h          $xr9, $xr9, $xr5               \n"
+      "xvld             $xr0, %[p0], 32                \n"
+      "xvld             $xr1, %[p1], 32                \n"
+      "xvld             $xr2, %[p2], 32                \n"
+      "xvld             $xr3, %[p3], 32                \n"
+      "xvaddwev.h.bu    $xr10, $xr0, $xr1              \n"
+      "xvaddwod.h.bu    $xr11, $xr0, $xr1              \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr10, $xr10, $xr4             \n"
+      "xvadd.h          $xr11, $xr11, $xr5             \n"
+      "xvld             $xr0, %[p0], 64                \n"
+      "xvld             $xr1, %[p1], 64                \n"
+      "xvld             $xr2, %[p2], 64                \n"
+      "xvld             $xr3, %[p3], 64                \n"
+      "xvaddwev.h.bu    $xr12, $xr0, $xr1              \n"
+      "xvaddwod.h.bu    $xr13, $xr0, $xr1              \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr12, $xr12, $xr4             \n"
+      "xvadd.h          $xr13, $xr13, $xr5             \n"
+      "xvld             $xr0, %[p0], 96                \n"
+      "xvld             $xr1, %[p1], 96                \n"
+      "xvld             $xr2, %[p2], 96                \n"
+      "xvld             $xr3, %[p3], 96                \n"
+      "xvaddwev.h.bu    $xr14, $xr0, $xr1              \n"
+      "xvaddwod.h.bu    $xr15, $xr0, $xr1              \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr14, $xr14, $xr4             \n"
+      "xvadd.h          $xr15, $xr15, $xr5             \n"
+      // Fold BR ($xr8,$xr10,$xr12,$xr14) -> $xr8
+      "xvpickev.w       $xr0, $xr10, $xr8              \n"
+      "xvpickod.w       $xr1, $xr10, $xr8              \n"
+      "xvadd.h          $xr0, $xr0, $xr1               \n"
+      "xvpickev.w       $xr2, $xr14, $xr12             \n"
+      "xvpickod.w       $xr3, $xr14, $xr12             \n"
+      "xvadd.h          $xr2, $xr2, $xr3               \n"
+      "xvpickev.w       $xr4, $xr2, $xr0               \n"
+      "xvpickod.w       $xr5, $xr2, $xr0               \n"
+      "xvadd.h          $xr8, $xr4, $xr5               \n"
+      // Fold GA ($xr9,$xr11,$xr13,$xr15) -> $xr9
+      "xvpickev.w       $xr0, $xr11, $xr9              \n"
+      "xvpickod.w       $xr1, $xr11, $xr9              \n"
+      "xvadd.h          $xr0, $xr0, $xr1               \n"
+      "xvpickev.w       $xr2, $xr15, $xr13             \n"
+      "xvpickod.w       $xr3, $xr15, $xr13             \n"
+      "xvadd.h          $xr2, $xr2, $xr3               \n"
+      "xvpickev.w       $xr4, $xr2, $xr0               \n"
+      "xvpickod.w       $xr5, $xr2, $xr0               \n"
+      "xvadd.h          $xr9, $xr4, $xr5               \n"
+      "xvsrlri.h        $xr8, $xr8, 4                  \n"
+      "xvsrlri.h        $xr9, $xr9, 4                  \n"
+      "xvpackev.b       $xr8, $xr9, $xr8               \n"
+      "xvpermi.d        $xr8, $xr8, 0xd8               \n"
+      "xvshuf4i.w       $xr8, $xr8, 0xd8               \n"
+      "xvst             $xr8, %[dst], 0                \n"
+      "addi.d           %[p0], %[p0], 128              \n"
+      "addi.d           %[p1], %[p1], 128              \n"
+      "addi.d           %[p2], %[p2], 128              \n"
+      "addi.d           %[p3], %[p3], 128              \n"
+      "addi.d           %[dst], %[dst], 32             \n"
+      "addi.w           %[w], %[w], -1                 \n"
+      "bnez             %[w], 1b                       \n"
+
+      "2:                                              \n"
+      : [p0] "+r"(src_argb), [p1] "+r"(p1), [p2] "+r"(p2), [p3] "+r"(p3),
+        [dst] "+r"(dst_argb), [w] "+r"(dst_width)
+      :
+      : "memory", "$xr0", "$xr1", "$xr2", "$xr3", "$xr4", "$xr5", "$xr8",
+        "$xr9", "$xr10", "$xr11", "$xr12", "$xr13", "$xr14", "$xr15");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_LASX
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_LASX
+void ScaleUVRowDown4Box_LASX(const uint8_t* src_uv,
+                             ptrdiff_t src_stride,
+                             uint8_t* dst_uv,
+                             int dst_width) {
+  const uint8_t* p1 = src_uv + src_stride;
+  const uint8_t* p2 = p1 + src_stride;
+  const uint8_t* p3 = p2 + src_stride;
+  asm volatile(
+      "srai.w           %[w], %[w], 4                  \n"
+      "blez             %[w], 2f                       \n"
+
+      "1:                                              \n"
+      // Accumulate 4 rows vertically per 32B chunk, then fold horizontally once.
+      "xvld             $xr0, %[p0], 0                 \n"
+      "xvld             $xr1, %[p1], 0                 \n"
+      "xvld             $xr2, %[p2], 0                 \n"
+      "xvld             $xr3, %[p3], 0                 \n"
+      "xvaddwev.h.bu    $xr8, $xr0, $xr1               \n"
+      "xvaddwod.h.bu    $xr9, $xr0, $xr1               \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr8, $xr8, $xr4               \n"
+      "xvadd.h          $xr9, $xr9, $xr5               \n"
+      "xvld             $xr0, %[p0], 32                \n"
+      "xvld             $xr1, %[p1], 32                \n"
+      "xvld             $xr2, %[p2], 32                \n"
+      "xvld             $xr3, %[p3], 32                \n"
+      "xvaddwev.h.bu    $xr10, $xr0, $xr1              \n"
+      "xvaddwod.h.bu    $xr11, $xr0, $xr1              \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr10, $xr10, $xr4             \n"
+      "xvadd.h          $xr11, $xr11, $xr5             \n"
+      "xvld             $xr0, %[p0], 64                \n"
+      "xvld             $xr1, %[p1], 64                \n"
+      "xvld             $xr2, %[p2], 64                \n"
+      "xvld             $xr3, %[p3], 64                \n"
+      "xvaddwev.h.bu    $xr12, $xr0, $xr1              \n"
+      "xvaddwod.h.bu    $xr13, $xr0, $xr1              \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr12, $xr12, $xr4             \n"
+      "xvadd.h          $xr13, $xr13, $xr5             \n"
+      "xvld             $xr0, %[p0], 96                \n"
+      "xvld             $xr1, %[p1], 96                \n"
+      "xvld             $xr2, %[p2], 96                \n"
+      "xvld             $xr3, %[p3], 96                \n"
+      "xvaddwev.h.bu    $xr14, $xr0, $xr1              \n"
+      "xvaddwod.h.bu    $xr15, $xr0, $xr1              \n"
+      "xvaddwev.h.bu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.h.bu    $xr5, $xr2, $xr3               \n"
+      "xvadd.h          $xr14, $xr14, $xr4             \n"
+      "xvadd.h          $xr15, $xr15, $xr5             \n"
+      // Fold U ($xr8,$xr10,$xr12,$xr14) -> $xr8
+      "xvpickev.h       $xr0, $xr10, $xr8              \n"
+      "xvpickod.h       $xr1, $xr10, $xr8              \n"
+      "xvadd.h          $xr0, $xr0, $xr1               \n"
+      "xvpickev.h       $xr2, $xr14, $xr12             \n"
+      "xvpickod.h       $xr3, $xr14, $xr12             \n"
+      "xvadd.h          $xr2, $xr2, $xr3               \n"
+      "xvpickev.h       $xr4, $xr2, $xr0               \n"
+      "xvpickod.h       $xr5, $xr2, $xr0               \n"
+      "xvadd.h          $xr8, $xr4, $xr5               \n"
+      // Fold V ($xr9,$xr11,$xr13,$xr15) -> $xr9
+      "xvpickev.h       $xr0, $xr11, $xr9              \n"
+      "xvpickod.h       $xr1, $xr11, $xr9              \n"
+      "xvadd.h          $xr0, $xr0, $xr1               \n"
+      "xvpickev.h       $xr2, $xr15, $xr13             \n"
+      "xvpickod.h       $xr3, $xr15, $xr13             \n"
+      "xvadd.h          $xr2, $xr2, $xr3               \n"
+      "xvpickev.h       $xr4, $xr2, $xr0               \n"
+      "xvpickod.h       $xr5, $xr2, $xr0               \n"
+      "xvadd.h          $xr9, $xr4, $xr5               \n"
+      "xvsrlri.h        $xr8, $xr8, 4                  \n"
+      "xvsrlri.h        $xr9, $xr9, 4                  \n"
+      "xvpackev.b       $xr8, $xr9, $xr8               \n"
+      "xvpermi.d        $xr8, $xr8, 0xd8               \n"
+      "xvshuf4i.w       $xr8, $xr8, 0xd8               \n"
+      "xvst             $xr8, %[dst], 0                \n"
+      "addi.d           %[p0], %[p0], 128              \n"
+      "addi.d           %[p1], %[p1], 128              \n"
+      "addi.d           %[p2], %[p2], 128              \n"
+      "addi.d           %[p3], %[p3], 128              \n"
+      "addi.d           %[dst], %[dst], 32             \n"
+      "addi.w           %[w], %[w], -1                 \n"
+      "bnez             %[w], 1b                       \n"
+
+      "2:                                              \n"
+      : [p0] "+r"(src_uv), [p1] "+r"(p1), [p2] "+r"(p2), [p3] "+r"(p3),
+        [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "$xr0", "$xr1", "$xr2", "$xr3", "$xr4", "$xr5", "$xr8",
+        "$xr9", "$xr10", "$xr11", "$xr12", "$xr13", "$xr14", "$xr15");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_LASX
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_LASX
+void ScaleUVRowDown4Box_16_LASX(const uint16_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint16_t* dst_uv,
+                                int dst_width) {
+  const uint16_t* p1 = src_uv + src_stride;
+  const uint16_t* p2 = p1 + src_stride;
+  const uint16_t* p3 = p2 + src_stride;
+  asm volatile(
+      "srai.w           %[w], %[w], 3                  \n"
+      "blez             %[w], 2f                       \n"
+
+      "1:                                              \n"
+      // Accumulate 4 rows vertically per 32B chunk, then fold horizontally once.
+      "xvld             $xr0, %[p0], 0                 \n"
+      "xvld             $xr1, %[p1], 0                 \n"
+      "xvld             $xr2, %[p2], 0                 \n"
+      "xvld             $xr3, %[p3], 0                 \n"
+      "xvaddwev.w.hu    $xr8, $xr0, $xr1               \n"
+      "xvaddwod.w.hu    $xr9, $xr0, $xr1               \n"
+      "xvaddwev.w.hu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.w.hu    $xr5, $xr2, $xr3               \n"
+      "xvadd.w          $xr8, $xr8, $xr4               \n"
+      "xvadd.w          $xr9, $xr9, $xr5               \n"
+      "xvld             $xr0, %[p0], 32                \n"
+      "xvld             $xr1, %[p1], 32                \n"
+      "xvld             $xr2, %[p2], 32                \n"
+      "xvld             $xr3, %[p3], 32                \n"
+      "xvaddwev.w.hu    $xr10, $xr0, $xr1              \n"
+      "xvaddwod.w.hu    $xr11, $xr0, $xr1              \n"
+      "xvaddwev.w.hu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.w.hu    $xr5, $xr2, $xr3               \n"
+      "xvadd.w          $xr10, $xr10, $xr4             \n"
+      "xvadd.w          $xr11, $xr11, $xr5             \n"
+      "xvld             $xr0, %[p0], 64                \n"
+      "xvld             $xr1, %[p1], 64                \n"
+      "xvld             $xr2, %[p2], 64                \n"
+      "xvld             $xr3, %[p3], 64                \n"
+      "xvaddwev.w.hu    $xr12, $xr0, $xr1              \n"
+      "xvaddwod.w.hu    $xr13, $xr0, $xr1              \n"
+      "xvaddwev.w.hu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.w.hu    $xr5, $xr2, $xr3               \n"
+      "xvadd.w          $xr12, $xr12, $xr4             \n"
+      "xvadd.w          $xr13, $xr13, $xr5             \n"
+      "xvld             $xr0, %[p0], 96                \n"
+      "xvld             $xr1, %[p1], 96                \n"
+      "xvld             $xr2, %[p2], 96                \n"
+      "xvld             $xr3, %[p3], 96                \n"
+      "xvaddwev.w.hu    $xr14, $xr0, $xr1              \n"
+      "xvaddwod.w.hu    $xr15, $xr0, $xr1              \n"
+      "xvaddwev.w.hu    $xr4, $xr2, $xr3               \n"
+      "xvaddwod.w.hu    $xr5, $xr2, $xr3               \n"
+      "xvadd.w          $xr14, $xr14, $xr4             \n"
+      "xvadd.w          $xr15, $xr15, $xr5             \n"
+      // Fold U ($xr8,$xr10,$xr12,$xr14) -> $xr8
+      "xvpickev.w       $xr0, $xr10, $xr8              \n"
+      "xvpickod.w       $xr1, $xr10, $xr8              \n"
+      "xvadd.w          $xr0, $xr0, $xr1               \n"
+      "xvpickev.w       $xr2, $xr14, $xr12             \n"
+      "xvpickod.w       $xr3, $xr14, $xr12             \n"
+      "xvadd.w          $xr2, $xr2, $xr3               \n"
+      "xvpickev.w       $xr4, $xr2, $xr0               \n"
+      "xvpickod.w       $xr5, $xr2, $xr0               \n"
+      "xvadd.w          $xr8, $xr4, $xr5               \n"
+      // Fold V ($xr9,$xr11,$xr13,$xr15) -> $xr9
+      "xvpickev.w       $xr0, $xr11, $xr9              \n"
+      "xvpickod.w       $xr1, $xr11, $xr9              \n"
+      "xvadd.w          $xr0, $xr0, $xr1               \n"
+      "xvpickev.w       $xr2, $xr15, $xr13             \n"
+      "xvpickod.w       $xr3, $xr15, $xr13             \n"
+      "xvadd.w          $xr2, $xr2, $xr3               \n"
+      "xvpickev.w       $xr4, $xr2, $xr0               \n"
+      "xvpickod.w       $xr5, $xr2, $xr0               \n"
+      "xvadd.w          $xr9, $xr4, $xr5               \n"
+      "xvsrlri.w        $xr8, $xr8, 4                  \n"
+      "xvsrlri.w        $xr9, $xr9, 4                  \n"
+      "xvpackev.h       $xr8, $xr9, $xr8               \n"
+      "xvpermi.d        $xr8, $xr8, 0xd8               \n"
+      "xvshuf4i.w       $xr8, $xr8, 0xd8               \n"
+      "xvst             $xr8, %[dst], 0                \n"
+      "addi.d           %[p0], %[p0], 128              \n"
+      "addi.d           %[p1], %[p1], 128              \n"
+      "addi.d           %[p2], %[p2], 128              \n"
+      "addi.d           %[p3], %[p3], 128              \n"
+      "addi.d           %[dst], %[dst], 32             \n"
+      "addi.w           %[w], %[w], -1                 \n"
+      "bnez             %[w], 1b                       \n"
+
+      "2:                                              \n"
+      : [p0] "+r"(src_uv), [p1] "+r"(p1), [p2] "+r"(p2), [p3] "+r"(p3),
+        [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "$xr0", "$xr1", "$xr2", "$xr3", "$xr4", "$xr5", "$xr8",
+        "$xr9", "$xr10", "$xr11", "$xr12", "$xr13", "$xr14", "$xr15");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_16_LASX
+
 #ifdef __cplusplus
 }  // extern "C"
 }  // namespace libyuv

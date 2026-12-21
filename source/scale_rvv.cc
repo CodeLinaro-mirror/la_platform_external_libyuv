@@ -3989,6 +3989,375 @@ void ScaleUVRowDownEvenBox_RVV(const uint8_t* src_uv,
 }
 #endif
 
+#ifdef HAS_SCALEARGBROWDOWN4BOX_RVV
+void ScaleARGBRowDown4Box_RVV(const uint8_t* src_argb,
+                              ptrdiff_t src_stride,
+                              uint8_t* dst_argb,
+                              int dst_width) {
+  const uint8_t* src1 = src_argb + src_stride;
+  const uint8_t* src2 = src1 + src_stride;
+  const uint8_t* src3 = src2 + src_stride;
+#ifdef __riscv_zve64x
+  size_t vl, vl2, vl_dst, vl8, vl_src;
+  asm volatile(
+      "csrwi       vxrm, 0                        \n"
+
+      "1:                                         \n"
+      "vsetvli     %[vl], %[w], e32, m1, ta, ma   \n"
+      "slli        %[vl2], %[vl], 1               \n"
+      "slli        %[vl_dst], %[vl], 2            \n"
+      "slli        %[vl8], %[vl], 3               \n"
+      "slli        %[vl_src], %[vl], 4            \n"
+      // Row 0: load 4*vl ARGB pixels, split even/odd pixels at e32, sum pairs.
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s0])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl8], e8, m2, ta, ma   \n"
+      "vwaddu.vv   v16, v12, v14                  \n"
+      // Row 1
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s1])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl8], e8, m2, ta, ma   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vwaddu.wv   v16, v16, v14                  \n"
+      // Row 2
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s2])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl8], e8, m2, ta, ma   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vwaddu.wv   v16, v16, v14                  \n"
+      // Row 3
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s3])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl8], e8, m2, ta, ma   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vwaddu.wv   v16, v16, v14                  \n"
+      // Fold adjacent {BG32, RA32} 64-bit sums without vcompress.
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v8, v16, 0                     \n"
+      "vnsrl.wx    v10, v16, %[c32]               \n"
+      "vsetvli     zero, %[vl], e32, m1, ta, ma   \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v13, v8, %[c32]                \n"
+      "vnsrl.wi    v14, v10, 0                    \n"
+      "vnsrl.wx    v15, v10, %[c32]               \n"
+      "vsetvli     zero, %[vl2], e16, m1, ta, ma  \n"
+      "vadd.vv     v12, v12, v13                  \n"
+      "vadd.vv     v14, v14, v15                  \n"
+      "vsetvli     zero, %[vl2], e8, mf2, ta, ma  \n"
+      "vnclipu.wi  v8, v12, 4                     \n"
+      "vnclipu.wi  v9, v14, 4                     \n"
+      "vsetvli     zero, %[vl], e32, m1, ta, ma   \n"
+      "vzext.vf2   v10, v8                        \n"
+      "vzext.vf2   v11, v9                        \n"
+      "vsll.vi     v11, v11, 16                   \n"
+      "vor.vv      v10, v10, v11                  \n"
+      "vsetvli     zero, %[vl_dst], e8, m1, ta, ma \n"
+      "vse8.v      v10, (%[dst])                  \n"
+      "sub         %[w], %[w], %[vl]              \n"
+      "add         %[dst], %[dst], %[vl_dst]      \n"
+      "add         %[s0], %[s0], %[vl_src]        \n"
+      "add         %[s1], %[s1], %[vl_src]        \n"
+      "add         %[s2], %[s2], %[vl_src]        \n"
+      "add         %[s3], %[s3], %[vl_src]        \n"
+      "bgtz        %[w], 1b                       \n"
+      : [w] "+r"(dst_width), [s0] "+r"(src_argb), [s1] "+r"(src1),
+        [s2] "+r"(src2), [s3] "+r"(src3), [dst] "+r"(dst_argb), [vl] "=&r"(vl),
+        [vl2] "=&r"(vl2), [vl_dst] "=&r"(vl_dst), [vl8] "=&r"(vl8),
+        [vl_src] "=&r"(vl_src)
+      : [c32] "r"(32)
+      : RVV_VL_CLOBBER "memory", "v8", "v9", "v10", "v11", "v12", "v13", "v14",
+        "v15", "v16", "v17", "v18", "v19");
+#else
+  size_t vl, vl_src, vl_dst;
+  asm volatile(
+      "csrwi       vxrm, 0                        \n"
+      "vsetvli     %[vl], zero, e16, m1, ta, ma   \n"
+      "vmv.v.i     v0, 0x0f                       \n"
+
+      "1:                                         \n"
+      "vsetvli     %[vl], %[w], e32, m1, ta, ma   \n"
+      "slli        %[vl_src], %[vl], 4            \n"
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s0])                    \n"
+      "vle8.v      v12, (%[s1])                   \n"
+      "vwaddu.vv   v16, v8, v12                   \n"
+      "vle8.v      v8, (%[s2])                    \n"
+      "vle8.v      v12, (%[s3])                   \n"
+      "vwaddu.wv   v16, v16, v8                   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vsetvli     zero, %[vl_src], e16, m8, ta, ma \n"
+      "vslidedown.vi v8, v16, 4                   \n"
+      "vadd.vv     v16, v16, v8                   \n"
+      "vslidedown.vi v8, v16, 8                   \n"
+      "vadd.vv     v16, v16, v8                   \n"
+      "vcompress.vm v8, v16, v0                   \n"
+      "slli        %[vl_dst], %[vl], 2            \n"
+      "vsetvli     zero, %[vl_dst], e8, m1, ta, ma \n"
+      "vnclipu.wi  v16, v8, 4                     \n"
+      "vse8.v      v16, (%[dst])                  \n"
+      "sub         %[w], %[w], %[vl]              \n"
+      "add         %[dst], %[dst], %[vl_dst]      \n"
+      "add         %[s0], %[s0], %[vl_src]        \n"
+      "add         %[s1], %[s1], %[vl_src]        \n"
+      "add         %[s2], %[s2], %[vl_src]        \n"
+      "add         %[s3], %[s3], %[vl_src]        \n"
+      "bgtz        %[w], 1b                       \n"
+      : [w] "+r"(dst_width), [s0] "+r"(src_argb), [s1] "+r"(src1),
+        [s2] "+r"(src2), [s3] "+r"(src3), [dst] "+r"(dst_argb), [vl] "=&r"(vl),
+        [vl_src] "=&r"(vl_src), [vl_dst] "=&r"(vl_dst)
+      :
+      : RVV_VL_CLOBBER "memory", "v0", "v8", "v9", "v10", "v11", "v12", "v13",
+        "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23");
+#endif
+}
+#endif
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_RVV
+void ScaleUVRowDown4Box_RVV(const uint8_t* src_uv,
+                            ptrdiff_t src_stride,
+                            uint8_t* dst_uv,
+                            int dst_width) {
+  const uint8_t* src1 = src_uv + src_stride;
+  const uint8_t* src2 = src1 + src_stride;
+  const uint8_t* src3 = src2 + src_stride;
+#ifdef __riscv_zve64x
+  size_t vl, vl4, vl_src, vl_dst;
+  asm volatile(
+      "csrwi       vxrm, 0                        \n"
+
+      "1:                                         \n"
+      "vsetvli     %[vl], %[w], e16, m1, ta, ma   \n"
+      "slli        %[vl_dst], %[vl], 1            \n"
+      "slli        %[vl4], %[vl], 2               \n"
+      "slli        %[vl_src], %[vl], 3            \n"
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s0])                    \n"
+      "vle8.v      v12, (%[s1])                   \n"
+      "vwaddu.vv   v16, v8, v12                   \n"
+      "vle8.v      v8, (%[s2])                    \n"
+      "vle8.v      v12, (%[s3])                   \n"
+      "vwaddu.wv   v16, v16, v8                   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      // Fold 32-bit {U16, V16} pairs via e32 vnsrl without vcompress.
+      "vsetvli     zero, %[vl_dst], e32, m4, ta, ma \n"
+      "vnsrl.wi    v8, v16, 0                     \n"
+      "vnsrl.wx    v12, v16, %[c32]               \n"
+      "vsetvli     zero, %[vl4], e16, m4, ta, ma  \n"
+      "vadd.vv     v16, v8, v12                   \n"
+      "vsetvli     zero, %[vl], e32, m2, ta, ma   \n"
+      "vnsrl.wi    v8, v16, 0                     \n"
+      "vnsrl.wx    v10, v16, %[c32]               \n"
+      "vsetvli     zero, %[vl_dst], e16, m2, ta, ma \n"
+      "vadd.vv     v8, v8, v10                    \n"
+      "vsetvli     zero, %[vl_dst], e8, m1, ta, ma \n"
+      "vnclipu.wi  v16, v8, 4                     \n"
+      "vse8.v      v16, (%[dst])                  \n"
+      "sub         %[w], %[w], %[vl]              \n"
+      "add         %[dst], %[dst], %[vl_dst]      \n"
+      "add         %[s0], %[s0], %[vl_src]        \n"
+      "add         %[s1], %[s1], %[vl_src]        \n"
+      "add         %[s2], %[s2], %[vl_src]        \n"
+      "add         %[s3], %[s3], %[vl_src]        \n"
+      "bgtz        %[w], 1b                       \n"
+      : [w] "+r"(dst_width), [s0] "+r"(src_uv), [s1] "+r"(src1),
+        [s2] "+r"(src2), [s3] "+r"(src3), [dst] "+r"(dst_uv), [vl] "=&r"(vl),
+        [vl4] "=&r"(vl4), [vl_src] "=&r"(vl_src), [vl_dst] "=&r"(vl_dst)
+      : [c32] "r"(32)
+      : RVV_VL_CLOBBER "memory", "v8", "v9", "v10", "v11", "v12", "v13", "v14",
+        "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23");
+#else
+  size_t vl, vl_src, vl_dst;
+  asm volatile(
+      "csrwi       vxrm, 0                        \n"
+      "vsetvli     %[vl], zero, e8, m1, ta, ma    \n"
+      "vmv.v.i     v0, 0x03                       \n"
+
+      "1:                                         \n"
+      "vsetvli     %[vl], %[w], e16, m1, ta, ma   \n"
+      "slli        %[vl_src], %[vl], 3            \n"
+      "vsetvli     zero, %[vl_src], e8, m4, ta, ma \n"
+      "vle8.v      v8, (%[s0])                    \n"
+      "vle8.v      v12, (%[s1])                   \n"
+      "vwaddu.vv   v16, v8, v12                   \n"
+      "vle8.v      v8, (%[s2])                    \n"
+      "vle8.v      v12, (%[s3])                   \n"
+      "vwaddu.wv   v16, v16, v8                   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vsetvli     zero, %[vl_src], e16, m8, ta, ma \n"
+      "vslidedown.vi v8, v16, 2                   \n"
+      "vadd.vv     v16, v16, v8                   \n"
+      "vslidedown.vi v8, v16, 4                   \n"
+      "vadd.vv     v16, v16, v8                   \n"
+      "vcompress.vm v8, v16, v0                   \n"
+      "slli        %[vl_dst], %[vl], 1            \n"
+      "vsetvli     zero, %[vl_dst], e8, m1, ta, ma \n"
+      "vnclipu.wi  v16, v8, 4                     \n"
+      "vse8.v      v16, (%[dst])                  \n"
+      "sub         %[w], %[w], %[vl]              \n"
+      "add         %[dst], %[dst], %[vl_dst]      \n"
+      "add         %[s0], %[s0], %[vl_src]        \n"
+      "add         %[s1], %[s1], %[vl_src]        \n"
+      "add         %[s2], %[s2], %[vl_src]        \n"
+      "add         %[s3], %[s3], %[vl_src]        \n"
+      "bgtz        %[w], 1b                       \n"
+      : [w] "+r"(dst_width), [s0] "+r"(src_uv), [s1] "+r"(src1),
+        [s2] "+r"(src2), [s3] "+r"(src3), [dst] "+r"(dst_uv), [vl] "=&r"(vl),
+        [vl_src] "=&r"(vl_src), [vl_dst] "=&r"(vl_dst)
+      :
+      : RVV_VL_CLOBBER "memory", "v0", "v8", "v9", "v10", "v11", "v12", "v13",
+        "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23");
+#endif
+}
+#endif
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_RVV
+void ScaleUVRowDown4Box_16_RVV(const uint16_t* src_uv,
+                               ptrdiff_t src_stride,
+                               uint16_t* dst_uv,
+                               int dst_width) {
+  const uint16_t* src1 = src_uv + src_stride;
+  const uint16_t* src2 = src1 + src_stride;
+  const uint16_t* src3 = src2 + src_stride;
+#ifdef __riscv_zve64x
+  size_t vl, vl2, vl4, vl8, vl_src;
+  asm volatile(
+      "csrwi       vxrm, 0                        \n"
+
+      "1:                                         \n"
+      "vsetvli     %[vl], %[w], e32, m1, ta, ma   \n"
+      "slli        %[vl2], %[vl], 1               \n"
+      "slli        %[vl4], %[vl], 2               \n"
+      "slli        %[vl8], %[vl], 3               \n"
+      "slli        %[vl_src], %[vl], 4            \n"
+      // Row 0: load 4*vl UV16 pixels, split even/odd pixels at e32, sum pairs.
+      "vsetvli     zero, %[vl8], e16, m4, ta, ma  \n"
+      "vle16.v     v8, (%[s0])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl4], e16, m2, ta, ma  \n"
+      "vwaddu.vv   v16, v12, v14                  \n"
+      // Row 1
+      "vsetvli     zero, %[vl8], e16, m4, ta, ma  \n"
+      "vle16.v     v8, (%[s1])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl4], e16, m2, ta, ma  \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vwaddu.wv   v16, v16, v14                  \n"
+      // Row 2
+      "vsetvli     zero, %[vl8], e16, m4, ta, ma  \n"
+      "vle16.v     v8, (%[s2])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl4], e16, m2, ta, ma  \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vwaddu.wv   v16, v16, v14                  \n"
+      // Row 3
+      "vsetvli     zero, %[vl8], e16, m4, ta, ma  \n"
+      "vle16.v     v8, (%[s3])                    \n"
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v14, v8, %[c32]                \n"
+      "vsetvli     zero, %[vl4], e16, m2, ta, ma  \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vwaddu.wv   v16, v16, v14                  \n"
+      // Fold adjacent {U32, V32} 64-bit sums without vcompress.
+      "vsetvli     zero, %[vl2], e32, m2, ta, ma  \n"
+      "vnsrl.wi    v8, v16, 0                     \n"
+      "vnsrl.wx    v10, v16, %[c32]               \n"
+      "vsetvli     zero, %[vl], e32, m1, ta, ma   \n"
+      "vnsrl.wi    v12, v8, 0                     \n"
+      "vnsrl.wx    v13, v8, %[c32]                \n"
+      "vnsrl.wi    v14, v10, 0                    \n"
+      "vnsrl.wx    v15, v10, %[c32]               \n"
+      "vadd.vv     v12, v12, v13                  \n"
+      "vadd.vv     v14, v14, v15                  \n"
+      "vsetvli     zero, %[vl], e16, mf2, ta, ma  \n"
+      "vnclipu.wi  v8, v12, 4                     \n"
+      "vnclipu.wi  v9, v14, 4                     \n"
+      "vsetvli     zero, %[vl], e32, m1, ta, ma   \n"
+      "vzext.vf2   v10, v8                        \n"
+      "vzext.vf2   v11, v9                        \n"
+      "vsll.vi     v11, v11, 16                   \n"
+      "vor.vv      v10, v10, v11                  \n"
+      "vsetvli     zero, %[vl2], e16, m1, ta, ma  \n"
+      "vse16.v     v10, (%[dst])                  \n"
+      "sub         %[w], %[w], %[vl]              \n"
+      "add         %[dst], %[dst], %[vl4]         \n"
+      "add         %[s0], %[s0], %[vl_src]        \n"
+      "add         %[s1], %[s1], %[vl_src]        \n"
+      "add         %[s2], %[s2], %[vl_src]        \n"
+      "add         %[s3], %[s3], %[vl_src]        \n"
+      "bgtz        %[w], 1b                       \n"
+      : [w] "+r"(dst_width), [s0] "+r"(src_uv), [s1] "+r"(src1),
+        [s2] "+r"(src2), [s3] "+r"(src3), [dst] "+r"(dst_uv), [vl] "=&r"(vl),
+        [vl2] "=&r"(vl2), [vl4] "=&r"(vl4), [vl8] "=&r"(vl8),
+        [vl_src] "=&r"(vl_src)
+      : [c32] "r"(32)
+      : RVV_VL_CLOBBER "memory", "v8", "v9", "v10", "v11", "v12", "v13", "v14",
+        "v15", "v16", "v17", "v18", "v19");
+#else
+  size_t vl, vl_src, vl_dst;
+  asm volatile(
+      "csrwi       vxrm, 0                        \n"
+      "vsetvli     %[vl], zero, e8, m1, ta, ma    \n"
+      "vmv.v.i     v0, 0x03                       \n"
+
+      "1:                                         \n"
+      "vsetvli     %[vl], %[w], e32, m1, ta, ma   \n"
+      "slli        %[vl_src], %[vl], 3            \n"
+      "vsetvli     zero, %[vl_src], e16, m4, ta, ma \n"
+      "vle16.v     v8, (%[s0])                    \n"
+      "vle16.v     v12, (%[s1])                   \n"
+      "vwaddu.vv   v16, v8, v12                   \n"
+      "vle16.v     v8, (%[s2])                    \n"
+      "vle16.v     v12, (%[s3])                   \n"
+      "vwaddu.wv   v16, v16, v8                   \n"
+      "vwaddu.wv   v16, v16, v12                  \n"
+      "vsetvli     zero, %[vl_src], e32, m8, ta, ma \n"
+      "vslidedown.vi v8, v16, 2                   \n"
+      "vadd.vv     v16, v16, v8                   \n"
+      "vslidedown.vi v8, v16, 4                   \n"
+      "vadd.vv     v16, v16, v8                   \n"
+      "vcompress.vm v8, v16, v0                   \n"
+      "slli        %[vl_dst], %[vl], 1            \n"
+      "vsetvli     zero, %[vl_dst], e16, m1, ta, ma \n"
+      "vnclipu.wi  v16, v8, 4                     \n"
+      "vse16.v     v16, (%[dst])                  \n"
+      "sub         %[w], %[w], %[vl]              \n"
+      "slli        %[vl_dst], %[vl], 2            \n"
+      "add         %[dst], %[dst], %[vl_dst]      \n"
+      "slli        %[vl_src], %[vl], 4            \n"
+      "add         %[s0], %[s0], %[vl_src]        \n"
+      "add         %[s1], %[s1], %[vl_src]        \n"
+      "add         %[s2], %[s2], %[vl_src]        \n"
+      "add         %[s3], %[s3], %[vl_src]        \n"
+      "bgtz        %[w], 1b                       \n"
+      : [w] "+r"(dst_width), [s0] "+r"(src_uv), [s1] "+r"(src1),
+        [s2] "+r"(src2), [s3] "+r"(src3), [dst] "+r"(dst_uv), [vl] "=&r"(vl),
+        [vl_src] "=&r"(vl_src), [vl_dst] "=&r"(vl_dst)
+      :
+      : RVV_VL_CLOBBER "memory", "v0", "v8", "v9", "v10", "v11", "v12", "v13",
+        "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23");
+#endif
+}
+#endif
+
 #ifdef __cplusplus
 }  // extern "C"
 }  // namespace libyuv

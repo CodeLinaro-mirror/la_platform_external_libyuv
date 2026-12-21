@@ -1596,7 +1596,9 @@ TEST_F(LibYUVScaleTest, P010Scale_MatchesReferenceAndCanonicalMSB) {
       {130, 36, 65, 18, kFilterLinear, 0},
       {130, 36, 65, 18, kFilterBilinear, 0},
       {130, 36, 65, 18, kFilterBox, 0},
-      {132, 40, 33, 10, kFilterBox, 1},  // Cascaded 2x2 box vs 4x4 box
+      {132, 40, 33, 10, kFilterBox, 0},   // Exact 4x4 box (Y exact, UV box)
+      {256, 128, 64, 32, kFilterBox, 0},  // Exact 4x4 box (Y & UV aligned)
+      {136, 40, 34, 10, kFilterBox, 0},   // Exact 4x4 box (Y & UV odd tail)
       {132, 40, 33, 10, kFilterBilinear, 0},
       {132, 40, 33, 10, kFilterLinear, 0},
       {132, 40, 33, 10, kFilterNone, 0},

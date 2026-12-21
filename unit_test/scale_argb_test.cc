@@ -882,4 +882,61 @@ TEST_F(LibYUVScaleTest, ARGBScaleClip_BoundsAndValidation) {
   }
 }
 
+TEST_F(LibYUVScaleTest, ARGBScaleDownBy4BoxExactWidths) {
+  const int kSavedFlags = benchmark_cpu_info_;
+  const int kWidths[] = {1,  2,  3,  4,  5,  7,  8,  9,  15, 16,
+                         17, 23, 24, 31, 32, 33, 47, 63, 64, 65};
+  for (int dw : kWidths) {
+    const int sw = dw * 4;
+    const int dh = 3;
+    const int sh = dh * 4;
+    align_buffer_page_end(src, sw * sh * 4);
+    align_buffer_page_end(dst_c, dw * dh * 4);
+    align_buffer_page_end(dst_opt, dw * dh * 4);
+    MemRandomize(src, sw * sh * 4);
+    // Double-rounding check on pixel 0: sum = 6 -> exact 0 (cascaded 2x2 = 1).
+    for (int r = 0; r < 4; ++r) {
+      for (int c = 0; c < 4; ++c) {
+        uint8_t val =
+            ((r == 0 && (c == 0 || c == 2)) || (r == 2 && c == 0)) ? 2 : 0;
+        for (int ch = 0; ch < 4; ++ch) {
+          src[(r * sw + c) * 4 + ch] = (ch == 3) ? 255 : val;
+        }
+      }
+    }
+    MaskCpuFlags(disable_cpu_flags_);
+    ASSERT_EQ(
+        0, ARGBScale(src, sw * 4, sw, sh, dst_c, dw * 4, dw, dh, kFilterBox));
+    MaskCpuFlags(kSavedFlags);
+    ASSERT_EQ(
+        0, ARGBScale(src, sw * 4, sw, sh, dst_opt, dw * 4, dw, dh, kFilterBox));
+    ASSERT_EQ(0, dst_c[0]);
+    ASSERT_EQ(0, dst_c[1]);
+    ASSERT_EQ(0, dst_c[2]);
+    ASSERT_EQ(255, dst_c[3]);
+    for (int i = 0; i < dw * dh * 4; ++i) {
+      ASSERT_EQ(dst_c[i], dst_opt[i]) << "ARGB4x dw=" << dw << " i=" << i;
+    }
+    // Also verify exact match against per-channel planar ScalePlane.
+    align_buffer_page_end(p_src, sw * sh);
+    align_buffer_page_end(p_dst, dw * dh);
+    for (int ch = 0; ch < 4; ++ch) {
+      for (int i = 0; i < sw * sh; ++i) {
+        p_src[i] = src[i * 4 + ch];
+      }
+      ASSERT_EQ(0,
+                ScalePlane(p_src, sw, sw, sh, p_dst, dw, dw, dh, kFilterBox));
+      for (int i = 0; i < dw * dh; ++i) {
+        ASSERT_EQ(p_dst[i], dst_opt[i * 4 + ch])
+            << "ARGB4x vs plane dw=" << dw << " ch=" << ch << " i=" << i;
+      }
+    }
+    free_aligned_buffer_page_end(p_dst);
+    free_aligned_buffer_page_end(p_src);
+    free_aligned_buffer_page_end(dst_opt);
+    free_aligned_buffer_page_end(dst_c);
+    free_aligned_buffer_page_end(src);
+  }
+}
+
 }  // namespace libyuv

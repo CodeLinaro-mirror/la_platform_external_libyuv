@@ -3062,6 +3062,256 @@ void ScaleUVRowDownEvenBox_NEON(const uint8_t* src_uv,
       : "memory", "cc", "v0", "v1", "v2", "v3");
 }
 
+void ScaleARGBRowDown4Box_NEON(const uint8_t* src_argb,
+                               ptrdiff_t src_stride,
+                               uint8_t* dst_argb,
+                               int dst_width) {
+  const uint8_t* src1 = src_argb + src_stride;
+  const uint8_t* src2 = src1 + src_stride;
+  const uint8_t* src3 = src2 + src_stride;
+  asm volatile(
+      "1:                                        \n"
+      "ldp         q0, q4, [%[src0]], #32        \n"
+      "ldp         q1, q5, [%[src1]], #32        \n"
+      "ldp         q2, q6, [%[src2]], #32        \n"
+      "ldp         q3, q7, [%[src3]], #32        \n"
+      "subs        %w[w], %w[w], #2              \n"
+      "uaddl       v16.8h, v0.8b, v1.8b          \n"
+      "uaddl2      v17.8h, v0.16b, v1.16b        \n"
+      "uaddl       v18.8h, v2.8b, v3.8b          \n"
+      "uaddl2      v19.8h, v2.16b, v3.16b        \n"
+      "uaddl       v20.8h, v4.8b, v5.8b          \n"
+      "uaddl2      v21.8h, v4.16b, v5.16b        \n"
+      "uaddl       v22.8h, v6.8b, v7.8b          \n"
+      "uaddl2      v23.8h, v6.16b, v7.16b        \n"
+      "add         v16.8h, v16.8h, v17.8h        \n"
+      "add         v18.8h, v18.8h, v19.8h        \n"
+      "add         v20.8h, v20.8h, v21.8h        \n"
+      "add         v22.8h, v22.8h, v23.8h        \n"
+      "add         v16.8h, v16.8h, v18.8h        \n"
+      "add         v20.8h, v20.8h, v22.8h        \n"
+      "uzp1        v0.2d, v16.2d, v20.2d         \n"
+      "uzp2        v1.2d, v16.2d, v20.2d         \n"
+      "add         v0.8h, v0.8h, v1.8h           \n"
+      "rshrn       v0.8b, v0.8h, #4              \n"
+      "str         d0, [%[dst]], #8              \n"
+      "b.gt        1b                            \n"
+      : [src0] "+r"(src_argb), [src1] "+r"(src1), [src2] "+r"(src2),
+        [src3] "+r"(src3), [dst] "+r"(dst_argb), [w] "+r"(dst_width)
+      :
+      : "memory", "cc", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v16",
+        "v17", "v18", "v19", "v20", "v21", "v22", "v23");
+}
+
+void ScaleUVRowDown4Box_NEON(const uint8_t* src_uv,
+                             ptrdiff_t src_stride,
+                             uint8_t* dst_uv,
+                             int dst_width) {
+  const uint8_t* src1 = src_uv + src_stride;
+  const uint8_t* src2 = src1 + src_stride;
+  const uint8_t* src3 = src2 + src_stride;
+  asm volatile(
+      "1:                                        \n"
+      // First 4 UV boxes (32 bytes/row)
+      "ld2         {v0.16b, v1.16b}, [%[src0]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src1]], #32 \n"
+      "uaddlp      v16.8h, v0.16b                \n"
+      "uaddlp      v17.8h, v1.16b                \n"
+      "uadalp      v16.8h, v2.16b                \n"
+      "uadalp      v17.8h, v3.16b                \n"
+      "ld2         {v0.16b, v1.16b}, [%[src2]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src3]], #32 \n"
+      "uadalp      v16.8h, v0.16b                \n"
+      "uadalp      v17.8h, v1.16b                \n"
+      "uadalp      v16.8h, v2.16b                \n"
+      "uadalp      v17.8h, v3.16b                \n"
+      // Second 4 UV boxes (32 bytes/row)
+      "ld2         {v0.16b, v1.16b}, [%[src0]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src1]], #32 \n"
+      "uaddlp      v18.8h, v0.16b                \n"
+      "uaddlp      v19.8h, v1.16b                \n"
+      "uadalp      v18.8h, v2.16b                \n"
+      "uadalp      v19.8h, v3.16b                \n"
+      "ld2         {v0.16b, v1.16b}, [%[src2]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src3]], #32 \n"
+      "subs        %w[w], %w[w], #8              \n"
+      "uadalp      v18.8h, v0.16b                \n"
+      "uadalp      v19.8h, v1.16b                \n"
+      "uadalp      v18.8h, v2.16b                \n"
+      "uadalp      v19.8h, v3.16b                \n"
+      // Horizontal pair add + round >> 4 + interleave UV.
+      "addp        v16.8h, v16.8h, v18.8h        \n"
+      "addp        v17.8h, v17.8h, v19.8h        \n"
+      "rshrn       v16.8b, v16.8h, #4            \n"
+      "rshrn       v17.8b, v17.8h, #4            \n"
+      "zip1        v0.16b, v16.16b, v17.16b      \n"
+      "str         q0, [%[dst]], #16             \n"
+      "b.gt        1b                            \n"
+      : [src0] "+r"(src_uv), [src1] "+r"(src1), [src2] "+r"(src2),
+        [src3] "+r"(src3), [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "cc", "v0", "v1", "v2", "v3", "v16", "v17", "v18", "v19");
+}
+
+void ScaleUVRowDown4Box_16_NEON(const uint16_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint16_t* dst_uv,
+                                int dst_width) {
+  const uint16_t* src1 = src_uv + src_stride;
+  const uint16_t* src2 = src1 + src_stride;
+  const uint16_t* src3 = src2 + src_stride;
+  asm volatile(
+      "1:                                        \n"
+      // First 2 UV_16 boxes (32 bytes/row)
+      "ld2         {v0.8h, v1.8h}, [%[src0]], #32 \n"
+      "ld2         {v2.8h, v3.8h}, [%[src1]], #32 \n"
+      "uaddlp      v16.4s, v0.8h                 \n"
+      "uaddlp      v17.4s, v1.8h                 \n"
+      "uadalp      v16.4s, v2.8h                 \n"
+      "uadalp      v17.4s, v3.8h                 \n"
+      "ld2         {v0.8h, v1.8h}, [%[src2]], #32 \n"
+      "ld2         {v2.8h, v3.8h}, [%[src3]], #32 \n"
+      "uadalp      v16.4s, v0.8h                 \n"
+      "uadalp      v17.4s, v1.8h                 \n"
+      "uadalp      v16.4s, v2.8h                 \n"
+      "uadalp      v17.4s, v3.8h                 \n"
+      // Second 2 UV_16 boxes (32 bytes/row)
+      "ld2         {v0.8h, v1.8h}, [%[src0]], #32 \n"
+      "ld2         {v2.8h, v3.8h}, [%[src1]], #32 \n"
+      "uaddlp      v18.4s, v0.8h                 \n"
+      "uaddlp      v19.4s, v1.8h                 \n"
+      "uadalp      v18.4s, v2.8h                 \n"
+      "uadalp      v19.4s, v3.8h                 \n"
+      "ld2         {v0.8h, v1.8h}, [%[src2]], #32 \n"
+      "ld2         {v2.8h, v3.8h}, [%[src3]], #32 \n"
+      "subs        %w[w], %w[w], #4              \n"
+      "uadalp      v18.4s, v0.8h                 \n"
+      "uadalp      v19.4s, v1.8h                 \n"
+      "uadalp      v18.4s, v2.8h                 \n"
+      "uadalp      v19.4s, v3.8h                 \n"
+      // Horizontal pair add + round >> 4 + interleave UV_16.
+      "addp        v16.4s, v16.4s, v18.4s        \n"
+      "addp        v17.4s, v17.4s, v19.4s        \n"
+      "rshrn       v16.4h, v16.4s, #4            \n"
+      "rshrn       v17.4h, v17.4s, #4            \n"
+      "zip1        v0.8h, v16.8h, v17.8h         \n"
+      "str         q0, [%[dst]], #16             \n"
+      "b.gt        1b                            \n"
+      : [src0] "+r"(src_uv), [src1] "+r"(src1), [src2] "+r"(src2),
+        [src3] "+r"(src3), [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "cc", "v0", "v1", "v2", "v3", "v16", "v17", "v18", "v19");
+}
+
+#if defined(__clang__)
+#pragma clang attribute push(__attribute__((target("dotprod"))), \
+                             apply_to = function)
+#elif defined(__GNUC__)
+#pragma GCC push_options
+#pragma GCC target("+dotprod")
+#endif
+
+void ScaleRowDown4Box_NEON_DotProd(const uint8_t* src_ptr,
+                                   ptrdiff_t src_stride,
+                                   uint8_t* dst_ptr,
+                                   int dst_width) {
+  const uint8_t* src_ptr1 = src_ptr + src_stride;
+  const uint8_t* src_ptr2 = src_ptr1 + src_stride;
+  const uint8_t* src_ptr3 = src_ptr2 + src_stride;
+  asm volatile(
+      "movi        v16.16b, #1                   \n"
+      "1:                                        \n"
+      "ldp         q0, q4, [%[src0]], #32        \n"
+      "ldp         q1, q5, [%[src1]], #32        \n"
+      "ldp         q2, q6, [%[src2]], #32        \n"
+      "ldp         q3, q7, [%[src3]], #32        \n"
+      "movi        v17.4s, #0                    \n"
+      "movi        v18.4s, #0                    \n"
+      "subs        %w[w], %w[w], #8              \n"
+      "udot        v17.4s, v0.16b, v16.16b       \n"
+      "udot        v18.4s, v4.16b, v16.16b       \n"
+      "prfm        pldl1keep, [%[src0], 448]     \n"
+      "udot        v17.4s, v1.16b, v16.16b       \n"
+      "udot        v18.4s, v5.16b, v16.16b       \n"
+      "prfm        pldl1keep, [%[src1], 448]     \n"
+      "udot        v17.4s, v2.16b, v16.16b       \n"
+      "udot        v18.4s, v6.16b, v16.16b       \n"
+      "prfm        pldl1keep, [%[src2], 448]     \n"
+      "udot        v17.4s, v3.16b, v16.16b       \n"
+      "udot        v18.4s, v7.16b, v16.16b       \n"
+      "prfm        pldl1keep, [%[src3], 448]     \n"
+      "uzp1        v17.8h, v17.8h, v18.8h        \n"
+      "rshrn       v17.8b, v17.8h, #4            \n"
+      "str         d17, [%[dst]], #8             \n"
+      "b.gt        1b                            \n"
+      : [src0] "+r"(src_ptr), [src1] "+r"(src_ptr1), [src2] "+r"(src_ptr2),
+        [src3] "+r"(src_ptr3), [dst] "+r"(dst_ptr), [w] "+r"(dst_width)
+      :
+      : "memory", "cc", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v16",
+        "v17", "v18");
+}
+
+void ScaleUVRowDown4Box_NEON_DotProd(const uint8_t* src_uv,
+                                     ptrdiff_t src_stride,
+                                     uint8_t* dst_uv,
+                                     int dst_width) {
+  const uint8_t* src1 = src_uv + src_stride;
+  const uint8_t* src2 = src1 + src_stride;
+  const uint8_t* src3 = src2 + src_stride;
+  asm volatile(
+      "movi        v20.16b, #1                   \n"
+      "1:                                        \n"
+      "movi        v16.4s, #0                    \n"
+      "movi        v17.4s, #0                    \n"
+      "movi        v18.4s, #0                    \n"
+      "movi        v19.4s, #0                    \n"
+      // First 4 UV boxes (32 bytes/row)
+      "ld2         {v0.16b, v1.16b}, [%[src0]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src1]], #32 \n"
+      "udot        v16.4s, v0.16b, v20.16b       \n"
+      "udot        v17.4s, v1.16b, v20.16b       \n"
+      "udot        v16.4s, v2.16b, v20.16b       \n"
+      "udot        v17.4s, v3.16b, v20.16b       \n"
+      "ld2         {v0.16b, v1.16b}, [%[src2]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src3]], #32 \n"
+      "udot        v16.4s, v0.16b, v20.16b       \n"
+      "udot        v17.4s, v1.16b, v20.16b       \n"
+      "udot        v16.4s, v2.16b, v20.16b       \n"
+      "udot        v17.4s, v3.16b, v20.16b       \n"
+      // Second 4 UV boxes (32 bytes/row)
+      "ld2         {v0.16b, v1.16b}, [%[src0]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src1]], #32 \n"
+      "udot        v18.4s, v0.16b, v20.16b       \n"
+      "udot        v19.4s, v1.16b, v20.16b       \n"
+      "udot        v18.4s, v2.16b, v20.16b       \n"
+      "udot        v19.4s, v3.16b, v20.16b       \n"
+      "ld2         {v0.16b, v1.16b}, [%[src2]], #32 \n"
+      "ld2         {v2.16b, v3.16b}, [%[src3]], #32 \n"
+      "subs        %w[w], %w[w], #8              \n"
+      "udot        v18.4s, v0.16b, v20.16b       \n"
+      "udot        v19.4s, v1.16b, v20.16b       \n"
+      "udot        v18.4s, v2.16b, v20.16b       \n"
+      "udot        v19.4s, v3.16b, v20.16b       \n"
+      "uzp1        v16.8h, v16.8h, v18.8h        \n"
+      "uzp1        v17.8h, v17.8h, v19.8h        \n"
+      "rshrn       v16.8b, v16.8h, #4            \n"
+      "rshrn       v17.8b, v17.8h, #4            \n"
+      "zip1        v0.16b, v16.16b, v17.16b      \n"
+      "str         q0, [%[dst]], #16             \n"
+      "b.gt        1b                            \n"
+      : [src0] "+r"(src_uv), [src1] "+r"(src1), [src2] "+r"(src2),
+        [src3] "+r"(src3), [dst] "+r"(dst_uv), [w] "+r"(dst_width)
+      :
+      : "memory", "cc", "v0", "v1", "v2", "v3", "v16", "v17", "v18", "v19",
+        "v20");
+}
+
+#if defined(__clang__)
+#pragma clang attribute pop
+#elif defined(__GNUC__)
+#pragma GCC pop_options
+#endif
+
 #endif  // !defined(LIBYUV_DISABLE_NEON) && defined(__aarch64__)
 
 #ifdef __cplusplus

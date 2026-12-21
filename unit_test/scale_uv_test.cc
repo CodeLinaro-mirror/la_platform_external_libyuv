@@ -333,7 +333,7 @@ static int UVTestBoxAgainstPlanes(int src_width,
 TEST_BOXPLANE(By2, 960, 540, 480, 270, 0)         /* 1080p to 960x540 */
 TEST_BOXPLANE(By3, 960, 540, 320, 180, 0)         /* 1080p to 640x360 */
 TEST_BOXPLANE(By3Rounded, 640, 360, 214, 120, 0)  /* 720p to 427x240 */
-TEST_BOXPLANE(By4, 960, 540, 240, 135, 1)         /* ScaleUVDown4Box */
+TEST_BOXPLANE(By4, 960, 540, 240, 135, 0)         /* ScaleUVDown4Box */
 TEST_BOXPLANE(By3_75, 960, 540, 256, 144, 0)      /* 1080p to 512x288 */
 TEST_BOXPLANE(By6, 640, 360, 106, 60, 0)          /* 720p to 213x120 */
 TEST_BOXPLANE(By8, 640, 360, 80, 45, 0)           /* 720p to 160x90 */
@@ -917,6 +917,91 @@ TEST_F(LibYUVScaleTest, UVScale_DownEvenBox_And_LargeBox_BitExact) {
       for (int i = 0; i < c.dw * c.dh * 2; ++i) {
         ASSERT_EQ(dst_c[i], dst_opt[i])
             << "UVLarge16 sw=" << c.sw << " dw=" << c.dw << " i=" << i;
+      }
+      free_aligned_buffer_page_end(dst_opt_b);
+      free_aligned_buffer_page_end(dst_c_b);
+      free_aligned_buffer_page_end(src_b);
+    }
+  }
+}
+
+TEST_F(LibYUVScaleTest, UVScaleDownBy4BoxExactWidths) {
+  const int kSavedFlags = benchmark_cpu_info_;
+  const int kWidths[] = {1,  2,  3,  4,  5,  7,  8,  9,  15, 16,
+                         17, 23, 24, 31, 32, 33, 47, 63, 64, 65};
+  // Verify exact (sum_16 + 8) >> 4 (no 2x2 double-rounding) and C == OPT
+  // across all SIMD widths/tails for both 8-bit UVScale and 16-bit UVScale_16.
+  for (int dw : kWidths) {
+    const int sw = dw * 4;
+    const int dh = 3;
+    const int sh = dh * 4;
+
+    // 8-bit UVScale
+    {
+      align_buffer_page_end(src, sw * sh * 2);
+      align_buffer_page_end(dst_c, dw * dh * 2);
+      align_buffer_page_end(dst_opt, dw * dh * 2);
+      MemRandomize(src, sw * sh * 2);
+      // Row 0..3, box 0: three 2x2 sub-blocks summing to 2, one summing to 0.
+      // Exact 4x4 box = (6 + 8) >> 4 = 0; cascaded 2x2 would give 1.
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+          uint8_t val =
+              ((r == 0 && (c == 0 || c == 2)) || (r == 2 && c == 0)) ? 2 : 0;
+          src[(r * sw + c) * 2 + 0] = val;
+          src[(r * sw + c) * 2 + 1] = val;
+        }
+      }
+      MaskCpuFlags(disable_cpu_flags_);
+      ASSERT_EQ(
+          0, UVScale(src, sw * 2, sw, sh, dst_c, dw * 2, dw, dh, kFilterBox));
+      MaskCpuFlags(kSavedFlags);
+      ASSERT_EQ(
+          0, UVScale(src, sw * 2, sw, sh, dst_opt, dw * 2, dw, dh, kFilterBox));
+      ASSERT_EQ(0, dst_c[0]);
+      ASSERT_EQ(0, dst_c[1]);
+      for (int i = 0; i < dw * dh * 2; ++i) {
+        ASSERT_EQ(dst_c[i], dst_opt[i]) << "UV8 dw=" << dw << " i=" << i;
+      }
+      free_aligned_buffer_page_end(dst_opt);
+      free_aligned_buffer_page_end(dst_c);
+      free_aligned_buffer_page_end(src);
+    }
+
+    // 16-bit UVScale_16 (full 0..65535 range + double-rounding pattern)
+    {
+      align_buffer_page_end(src_b, sw * sh * 4);
+      align_buffer_page_end(dst_c_b, dw * dh * 4);
+      align_buffer_page_end(dst_opt_b, dw * dh * 4);
+      uint16_t* src = reinterpret_cast<uint16_t*>(src_b);
+      uint16_t* dst_c = reinterpret_cast<uint16_t*>(dst_c_b);
+      uint16_t* dst_opt = reinterpret_cast<uint16_t*>(dst_opt_b);
+      for (int i = 0; i < sw * sh * 2; ++i) {
+        src[i] =
+            (i % 13 == 0)
+                ? 65535u
+                : ((i % 13 == 1)
+                       ? 32768u
+                       : static_cast<uint16_t>((i * 40503u + 19u) & 0xffffu));
+      }
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+          uint16_t val =
+              ((r == 0 && (c == 0 || c == 2)) || (r == 2 && c == 0)) ? 2u : 0u;
+          src[(r * sw + c) * 2 + 0] = val;
+          src[(r * sw + c) * 2 + 1] = 65535u;
+        }
+      }
+      MaskCpuFlags(disable_cpu_flags_);
+      ASSERT_EQ(0, UVScale_16(src, sw * 2, sw, sh, dst_c, dw * 2, dw, dh,
+                              kFilterBox));
+      MaskCpuFlags(kSavedFlags);
+      ASSERT_EQ(0, UVScale_16(src, sw * 2, sw, sh, dst_opt, dw * 2, dw, dh,
+                              kFilterBox));
+      ASSERT_EQ(0u, dst_c[0]);
+      ASSERT_EQ(65535u, dst_c[1]);
+      for (int i = 0; i < dw * dh * 2; ++i) {
+        ASSERT_EQ(dst_c[i], dst_opt[i]) << "UV16 dw=" << dw << " i=" << i;
       }
       free_aligned_buffer_page_end(dst_opt_b);
       free_aligned_buffer_page_end(dst_c_b);

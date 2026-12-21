@@ -49,6 +49,23 @@ extern "C" {
     }                                                                       \
   }
 
+// Fixed scale down for multi-channel 16-bit (e.g. UV_16 with WPP = 2).
+#define SDANY16C(NAMEANY, SCALEROWDOWN_SIMD, SCALEROWDOWN_C, FACTOR, WPP, \
+                 MASK)                                                    \
+  void NAMEANY(const uint16_t* src_ptr, ptrdiff_t src_stride,             \
+               uint16_t* dst_ptr, int dst_width) {                        \
+    int r = (int)((unsigned int)dst_width % (MASK + 1)); /* NOLINT */     \
+    int n = dst_width - r;                                                \
+    if (n > 0) {                                                          \
+      SCALEROWDOWN_SIMD(src_ptr, src_stride, dst_ptr, n);                 \
+    }                                                                     \
+    if (r > 0) {                                                          \
+      ptrdiff_t np = n;                                                   \
+      SCALEROWDOWN_C(src_ptr + (np * FACTOR) * WPP, src_stride,           \
+                     dst_ptr + np * WPP, r);                              \
+    }                                                                     \
+  }
+
 #ifdef HAS_SCALEROWDOWN2_SSSE3
 SDANY(ScaleRowDown2_Any_SSSE3, ScaleRowDown2_SSSE3, ScaleRowDown2_C, 2, 1, 15)
 SDANY(ScaleRowDown2Box_Any_SSSE3,
@@ -900,6 +917,179 @@ SDANY(ScaleARGBRowDown2Box_Any_WASMSIMD,
       4,
       3)
 #endif
+#ifdef HAS_SCALEROWDOWN4_16_SSE2
+SDANY16(ScaleRowDown4_16_Any_SSE2,
+        ScaleRowDown4_16_SSE2,
+        ScaleRowDown4_16_C,
+        4,
+        3)
+SDANY16(ScaleRowDown4Box_16_Any_SSE2,
+        ScaleRowDown4Box_16_SSE2,
+        ScaleRowDown4Box_16_C,
+        4,
+        3)
+#endif
+#ifdef HAS_SCALEROWDOWN4BOX_NEON_DOTPROD
+SDANY(ScaleRowDown4Box_Any_NEON_DotProd,
+      ScaleRowDown4Box_NEON_DotProd,
+      ScaleRowDown4Box_C,
+      4,
+      1,
+      7)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_SSE2
+SDANY(ScaleARGBRowDown4Box_Any_SSE2,
+      ScaleARGBRowDown4Box_SSE2,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      1)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVX2
+SDANY(ScaleARGBRowDown4Box_Any_AVX2,
+      ScaleARGBRowDown4Box_AVX2,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      3)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_NEON
+SDANY(ScaleARGBRowDown4Box_Any_NEON,
+      ScaleARGBRowDown4Box_NEON,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      1)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_WASMSIMD
+SDANY(ScaleARGBRowDown4Box_Any_WASMSIMD,
+      ScaleARGBRowDown4Box_WASMSIMD,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      1)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_LSX
+SDANY(ScaleARGBRowDown4Box_Any_LSX,
+      ScaleARGBRowDown4Box_LSX,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      3)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_LASX
+SDANY(ScaleARGBRowDown4Box_Any_LASX,
+      ScaleARGBRowDown4Box_LASX,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      7)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_SSE2
+SDANY(ScaleUVRowDown4Box_Any_SSE2,
+      ScaleUVRowDown4Box_SSE2,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      3)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVX2
+SDANY(ScaleUVRowDown4Box_Any_AVX2,
+      ScaleUVRowDown4Box_AVX2,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      7)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_NEON
+SDANY(ScaleUVRowDown4Box_Any_NEON,
+      ScaleUVRowDown4Box_NEON,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      7)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_NEON_DOTPROD
+SDANY(ScaleUVRowDown4Box_Any_NEON_DotProd,
+      ScaleUVRowDown4Box_NEON_DotProd,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      7)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_WASMSIMD
+SDANY(ScaleUVRowDown4Box_Any_WASMSIMD,
+      ScaleUVRowDown4Box_WASMSIMD,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      3)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_LSX
+SDANY(ScaleUVRowDown4Box_Any_LSX,
+      ScaleUVRowDown4Box_LSX,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      7)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_LASX
+SDANY(ScaleUVRowDown4Box_Any_LASX,
+      ScaleUVRowDown4Box_LASX,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      15)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_SSE2
+SDANY16C(ScaleUVRowDown4Box_16_Any_SSE2,
+         ScaleUVRowDown4Box_16_SSE2,
+         ScaleUVRowDown4Box_16_C,
+         4,
+         2,
+         1)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_AVX2
+SDANY16C(ScaleUVRowDown4Box_16_Any_AVX2,
+         ScaleUVRowDown4Box_16_AVX2,
+         ScaleUVRowDown4Box_16_C,
+         4,
+         2,
+         3)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_NEON
+SDANY16C(ScaleUVRowDown4Box_16_Any_NEON,
+         ScaleUVRowDown4Box_16_NEON,
+         ScaleUVRowDown4Box_16_C,
+         4,
+         2,
+         3)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_WASMSIMD
+SDANY16C(ScaleUVRowDown4Box_16_Any_WASMSIMD,
+         ScaleUVRowDown4Box_16_WASMSIMD,
+         ScaleUVRowDown4Box_16_C,
+         4,
+         2,
+         1)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_LSX
+SDANY16C(ScaleUVRowDown4Box_16_Any_LSX,
+         ScaleUVRowDown4Box_16_LSX,
+         ScaleUVRowDown4Box_16_C,
+         4,
+         2,
+         3)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_16_LASX
+SDANY16C(ScaleUVRowDown4Box_16_Any_LASX,
+         ScaleUVRowDown4Box_16_LASX,
+         ScaleUVRowDown4Box_16_C,
+         4,
+         2,
+         7)
+#endif
+#undef SDANY16C
 #undef SDANY16
 #undef SDANY
 
