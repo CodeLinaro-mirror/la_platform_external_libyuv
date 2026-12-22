@@ -351,6 +351,24 @@ extern "C" {
 #define HAS_I410ALPHATOARGBROW_AVX2
 #endif
 
+// The following are available for AVX-VNNI gcc/clang x86 platforms:
+#if !defined(LIBYUV_DISABLE_X86) && defined(USE_ROW_GCC) &&     \
+    (defined(__x86_64__) || defined(__i386__)) &&               \
+    (defined(CLANG_HAS_AVXVNNI) || defined(GCC_HAS_AVXVNNI)) && \
+    !defined(LIBYUV_ENABLE_ROWWIN)
+#define HAS_ARGBTOYMATRIXROW_AVXVNNI
+#define HAS_ARGBTOUVMATRIXROW_AVXVNNI
+#define HAS_RGBTOYMATRIXROW_AVXVNNI
+#define HAS_ARGBGRAYROW_AVXVNNI
+#define HAS_ARGBSEPIAROW_AVXVNNI
+#if defined(__x86_64__)
+#define HAS_ARGBTOUV444MATRIXROW_AVXVNNI
+#define HAS_RGBTOUV444MATRIXROW_AVXVNNI
+#define HAS_RGBTOUVMATRIXROW_AVXVNNI
+#define HAS_ARGBCOLORMATRIXROW_AVXVNNI
+#endif
+#endif
+
 // This module is for Visual C 32/64 bit
 #if !defined(LIBYUV_DISABLE_X86) && defined(USE_ROW_WIN) &&         \
     (defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || \
@@ -529,6 +547,17 @@ extern "C" {
 #define HAS_ARGBTOAR30ROW_AVX2
 #define HAS_ABGRTOAR30ROW_AVX2
 #define HAS_HALFFLOATROW_F16C
+#endif
+#if defined(VISUALC_HAS_AVXVNNI)
+#define HAS_ARGBTOYMATRIXROW_AVXVNNI
+#define HAS_ARGBTOUV444MATRIXROW_AVXVNNI
+#define HAS_ARGBTOUVMATRIXROW_AVXVNNI
+#define HAS_RGBTOYMATRIXROW_AVXVNNI
+#define HAS_RGBTOUV444MATRIXROW_AVXVNNI
+#define HAS_RGBTOUVMATRIXROW_AVXVNNI
+#define HAS_ARGBGRAYROW_AVXVNNI
+#define HAS_ARGBSEPIAROW_AVXVNNI
+#define HAS_ARGBCOLORMATRIXROW_AVXVNNI
 #endif
 #if defined(VISUALC_HAS_AVX512)
 #define HAS_RAWTOARGBROW_AVX512BW
@@ -1017,6 +1046,7 @@ extern "C" {
 #define HAS_ARGBCOLORMATRIXROW_NEON_I8MM
 #define HAS_ARGBTOUVMATRIXROW_NEON_I8MM
 #define HAS_ARGBTOUV444MATRIXROW_NEON_I8MM
+#define HAS_RGBTOUV444MATRIXROW_NEON_I8MM
 #endif
 
 // The following are available on AArch64 SVE platforms:
@@ -2148,6 +2178,7 @@ extern "C" {
 
 #ifdef LIBYUV_DISABLE_EFFECTS
 #undef HAS_ARGBCOLORMATRIXROW_AVX2
+#undef HAS_ARGBCOLORMATRIXROW_AVXVNNI
 #undef HAS_ARGBCOLORMATRIXROW_AVX512VNNI
 #undef HAS_ARGBCOLORMATRIXROW_HVX
 #undef HAS_ARGBCOLORMATRIXROW_LASX
@@ -2164,6 +2195,7 @@ extern "C" {
 #undef HAS_ARGBCOLORTABLEROW_RVV
 #undef HAS_ARGBCOLORTABLEROW_WASMSIMD
 #undef HAS_ARGBGRAYROW_AVX2
+#undef HAS_ARGBGRAYROW_AVXVNNI
 #undef HAS_ARGBGRAYROW_AVX512BW
 #undef HAS_ARGBGRAYROW_AVX512VNNI
 #undef HAS_ARGBGRAYROW_HVX
@@ -2199,6 +2231,7 @@ extern "C" {
 #undef HAS_ARGBQUANTIZEROW_RVV
 #undef HAS_ARGBQUANTIZEROW_WASMSIMD
 #undef HAS_ARGBSEPIAROW_AVX2
+#undef HAS_ARGBSEPIAROW_AVXVNNI
 #undef HAS_ARGBSEPIAROW_AVX512VNNI
 #undef HAS_ARGBSEPIAROW_HVX
 #undef HAS_ARGBSEPIAROW_LASX
@@ -3519,6 +3552,16 @@ void ARGBToUV444MatrixRow_Any_NEON_I8MM(const uint8_t* src_argb,
                                         uint8_t* dst_v,
                                         int width,
                                         const struct ArgbConstants* c);
+void RGBToUV444MatrixRow_NEON_I8MM(const uint8_t* src_rgb,
+                                   uint8_t* dst_u,
+                                   uint8_t* dst_v,
+                                   int width,
+                                   const struct ArgbConstants* c);
+void RGBToUV444MatrixRow_Any_NEON_I8MM(const uint8_t* src_rgb,
+                                       uint8_t* dst_u,
+                                       uint8_t* dst_v,
+                                       int width,
+                                       const struct ArgbConstants* c);
 void ARGBToUVMatrixRow_SVE2(const uint8_t* src_argb,
                             int src_stride_argb,
                             uint8_t* dst_u,
@@ -3697,6 +3740,18 @@ void RGBToUVMatrixRow_Any_AVX2(const uint8_t* src_rgb,
                                uint8_t* dst_v,
                                int width,
                                const struct ArgbConstants* c);
+void RGBToUVMatrixRow_AVXVNNI(const uint8_t* src_rgb,
+                              int src_stride_rgb,
+                              uint8_t* dst_u,
+                              uint8_t* dst_v,
+                              int width,
+                              const struct ArgbConstants* c);
+void RGBToUVMatrixRow_Any_AVXVNNI(const uint8_t* src_rgb,
+                                  int src_stride_rgb,
+                                  uint8_t* dst_u,
+                                  uint8_t* dst_v,
+                                  int width,
+                                  const struct ArgbConstants* c);
 void RGBToUVMatrixRow_AVX512BW(const uint8_t* src_rgb,
                                int src_stride_rgb,
                                uint8_t* dst_u,
@@ -3715,6 +3770,18 @@ void ARGBToUVMatrixRow_AVX2(const uint8_t* src_argb,
                             uint8_t* dst_v,
                             int width,
                             const struct ArgbConstants* c);
+void ARGBToUVMatrixRow_AVXVNNI(const uint8_t* src_argb,
+                               int src_stride_argb,
+                               uint8_t* dst_u,
+                               uint8_t* dst_v,
+                               int width,
+                               const struct ArgbConstants* c);
+void ARGBToUVMatrixRow_Any_AVXVNNI(const uint8_t* src_argb,
+                                   int src_stride_argb,
+                                   uint8_t* dst_u,
+                                   uint8_t* dst_v,
+                                   int width,
+                                   const struct ArgbConstants* c);
 void ARGBToUVMatrixRow_AVX512BW(const uint8_t* src_argb,
                                 int src_stride_argb,
                                 uint8_t* dst_u,
@@ -3750,6 +3817,14 @@ void RGBToYMatrixRow_Any_AVX2(const uint8_t* src_rgb,
                               uint8_t* dst_y,
                               int width,
                               const struct ArgbConstants* c);
+void RGBToYMatrixRow_AVXVNNI(const uint8_t* src_rgb,
+                             uint8_t* dst_y,
+                             int width,
+                             const struct ArgbConstants* c);
+void RGBToYMatrixRow_Any_AVXVNNI(const uint8_t* src_rgb,
+                                 uint8_t* dst_y,
+                                 int width,
+                                 const struct ArgbConstants* c);
 void RGB565ToYMatrixRow_AVX2(const uint8_t* src_rgb565,
                              uint8_t* dst_y,
                              int width,
@@ -3875,6 +3950,14 @@ void ARGBToYMatrixRow_AVX2(const uint8_t* src_argb,
                            uint8_t* dst_y,
                            int width,
                            const struct ArgbConstants* c);
+void ARGBToYMatrixRow_AVXVNNI(const uint8_t* src_argb,
+                              uint8_t* dst_y,
+                              int width,
+                              const struct ArgbConstants* c);
+void ARGBToYMatrixRow_Any_AVXVNNI(const uint8_t* src_argb,
+                                  uint8_t* dst_y,
+                                  int width,
+                                  const struct ArgbConstants* c);
 void ARGBToYMatrixRow_AVX512BW(const uint8_t* src_argb,
                                uint8_t* dst_y,
                                int width,
@@ -4122,6 +4205,16 @@ void ARGBToUV444MatrixRow_AVX2(const uint8_t* src_argb,
                                uint8_t* dst_v,
                                int width,
                                const struct ArgbConstants* c);
+void ARGBToUV444MatrixRow_AVXVNNI(const uint8_t* src_argb,
+                                  uint8_t* dst_u,
+                                  uint8_t* dst_v,
+                                  int width,
+                                  const struct ArgbConstants* c);
+void ARGBToUV444MatrixRow_Any_AVXVNNI(const uint8_t* src_argb,
+                                      uint8_t* dst_u,
+                                      uint8_t* dst_v,
+                                      int width,
+                                      const struct ArgbConstants* c);
 void ARGBToUV444MatrixRow_AVX512BW(const uint8_t* src_argb,
                                    uint8_t* dst_u,
                                    uint8_t* dst_v,
@@ -4147,6 +4240,16 @@ void RGBToUV444MatrixRow_AVX2(const uint8_t* src_rgb,
                               uint8_t* dst_v,
                               int width,
                               const struct ArgbConstants* c);
+void RGBToUV444MatrixRow_AVXVNNI(const uint8_t* src_rgb,
+                                 uint8_t* dst_u,
+                                 uint8_t* dst_v,
+                                 int width,
+                                 const struct ArgbConstants* c);
+void RGBToUV444MatrixRow_Any_AVXVNNI(const uint8_t* src_rgb,
+                                     uint8_t* dst_u,
+                                     uint8_t* dst_v,
+                                     int width,
+                                     const struct ArgbConstants* c);
 void RGBToUV444MatrixRow_AVX512BW(const uint8_t* src_rgb,
                                   uint8_t* dst_u,
                                   uint8_t* dst_v,
@@ -10369,6 +10472,7 @@ void ARGBUnattenuateRow_Any_AVX2(const uint8_t* src_ptr,
 
 void ARGBGrayRow_C(const uint8_t* src_argb, uint8_t* dst_argb, int width);
 void ARGBGrayRow_AVX2(const uint8_t* src_argb, uint8_t* dst_argb, int width);
+void ARGBGrayRow_AVXVNNI(const uint8_t* src_argb, uint8_t* dst_argb, int width);
 void ARGBGrayRow_AVX512BW(const uint8_t* src_argb,
                           uint8_t* dst_argb,
                           int width);
@@ -10391,6 +10495,7 @@ void ARGBGrayRow_Any_LASX(const uint8_t* src_ptr, uint8_t* dst_ptr, int width);
 
 void ARGBSepiaRow_C(uint8_t* dst_argb, int width);
 void ARGBSepiaRow_AVX2(uint8_t* dst_argb, int width);
+void ARGBSepiaRow_AVXVNNI(uint8_t* dst_argb, int width);
 void ARGBSepiaRow_AVX512VNNI(uint8_t* dst_argb, int width);
 void ARGBSepiaRow_NEON(uint8_t* dst_argb, int width);
 void ARGBSepiaRow_NEON_DotProd(uint8_t* dst_argb, int width);
@@ -10410,6 +10515,10 @@ void ARGBColorMatrixRow_AVX2(const uint8_t* src_argb,
                              uint8_t* dst_argb,
                              const int8_t* matrix_argb,
                              int width);
+void ARGBColorMatrixRow_AVXVNNI(const uint8_t* src_argb,
+                                uint8_t* dst_argb,
+                                const int8_t* matrix_argb,
+                                int width);
 void ARGBColorMatrixRow_AVX512VNNI(const uint8_t* src_argb,
                                    uint8_t* dst_argb,
                                    const int8_t* matrix_argb,

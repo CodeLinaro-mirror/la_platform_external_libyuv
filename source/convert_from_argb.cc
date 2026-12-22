@@ -78,6 +78,14 @@ int ARGBToI444Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -167,6 +175,14 @@ int ARGBToI444Matrix(const uint8_t* src_argb,
     ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 32)) {
       ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUV444MATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -318,6 +334,14 @@ int ARGBToI422Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -433,6 +457,14 @@ int ARGBToI422Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -564,6 +596,14 @@ int ARGBToNV12Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -679,6 +719,14 @@ int ARGBToNV12Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -900,6 +948,14 @@ int ARGBToNV16Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -1015,6 +1071,14 @@ int ARGBToNV16Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -1230,6 +1294,14 @@ int ARGBToNV24Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -1319,6 +1391,14 @@ int ARGBToNV24Matrix(const uint8_t* src_argb,
     ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 32)) {
       ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUV444MATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -1538,6 +1618,14 @@ int ARGBToNV21Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -1653,6 +1741,14 @@ int ARGBToNV21Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -1867,6 +1963,14 @@ int ARGBToI400Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -1994,6 +2098,14 @@ int ARGBToYUY2Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -2082,6 +2194,14 @@ int ARGBToYUY2Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -2296,6 +2416,14 @@ int ARGBToUYVYMatrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -2384,6 +2512,14 @@ int ARGBToUYVYMatrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -2627,6 +2763,14 @@ int ARGBToP010Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -2742,6 +2886,14 @@ int ARGBToP010Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -3118,6 +3270,14 @@ int ARGBToP210Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -3233,6 +3393,14 @@ int ARGBToP210Matrix(const uint8_t* src_argb,
     ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 16)) {
       ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUVMatrixRow = ARGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      ARGBToUVMatrixRow = ARGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -3594,6 +3762,14 @@ int ARGBToP410Matrix(const uint8_t* src_argb,
     }
   }
 #endif
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToYMatrixRow = ARGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToYMatrixRow = ARGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_ARGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ARGBToYMatrixRow = ARGBToYMatrixRow_AVX512BW;
@@ -3683,6 +3859,14 @@ int ARGBToP410Matrix(const uint8_t* src_argb,
     ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 32)) {
       ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_ARGBTOUV444MATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      ARGBToUV444MatrixRow = ARGBToUV444MatrixRow_AVXVNNI;
     }
   }
 #endif
@@ -5272,6 +5456,14 @@ static int RAWToNVMatrix(const uint8_t* src_raw,
     }
   }
 #endif
+#if defined(HAS_RGBTOYMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    RGBToYMatrixRow = RGBToYMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 32)) {
+      RGBToYMatrixRow = RGBToYMatrixRow_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_RGBTOYMATRIXROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     RGBToYMatrixRow = RGBToYMatrixRow_AVX512BW;
@@ -5354,6 +5546,14 @@ static int RAWToNVMatrix(const uint8_t* src_raw,
     RGBToUVMatrixRow = RGBToUVMatrixRow_Any_AVX2;
     if (IS_ALIGNED(width, 32)) {
       RGBToUVMatrixRow = RGBToUVMatrixRow_AVX2;
+    }
+  }
+#endif
+#if defined(HAS_RGBTOUVMATRIXROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    RGBToUVMatrixRow = RGBToUVMatrixRow_Any_AVXVNNI;
+    if (IS_ALIGNED(width, 16)) {
+      RGBToUVMatrixRow = RGBToUVMatrixRow_AVXVNNI;
     }
   }
 #endif

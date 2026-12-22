@@ -336,6 +336,12 @@ uint64_t ComputeSumSquareError(const uint8_t* src_a,
     SumSquareError = SumSquareError_AVX2;
   }
 #endif
+#if defined(HAS_SUMSQUAREERROR_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    // Note only used for multiples of 32 so count is not checked.
+    SumSquareError = SumSquareError_AVXVNNI;
+  }
+#endif
 #if defined(HAS_SUMSQUAREERROR_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     SumSquareError = SumSquareError_AVX512BW;
@@ -638,9 +644,21 @@ double CalcFrameSsim(const uint8_t* src_a,
     simd_size = 32;
   }
 #endif
+#if defined(HAS_SSIM4X4ROW_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    Ssim4x4Row = Ssim4x4Row_AVXVNNI;
+    simd_size = 32;
+  }
+#endif
 #if defined(HAS_SSIM4X4ROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     Ssim4x4Row = Ssim4x4Row_AVX512BW;
+    simd_size = 4;
+  }
+#endif
+#if defined(HAS_SSIM4X4ROW_AVX512VNNI)
+  if (TestCpuFlag(kCpuHasAVX512VNNI)) {
+    Ssim4x4Row = Ssim4x4Row_AVX512VNNI;
     simd_size = 4;
   }
 #endif

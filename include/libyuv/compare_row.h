@@ -47,6 +47,10 @@ extern "C" {
 #define HAS_SSIMWINDOWROW_AVX2
 #define HAS_ARGBDETECTROW_AVX2
 #endif
+#if defined(VISUALC_HAS_AVXVNNI)
+#define HAS_SUMSQUAREERROR_AVXVNNI
+#define HAS_SSIM4X4ROW_AVXVNNI
+#endif
 #if defined(VISUALC_HAS_AVX512)
 #define HAS_HAMMINGDISTANCE_AVX512BW
 #define HAS_HAMMINGDISTANCE_AVX512VNNI
@@ -54,6 +58,7 @@ extern "C" {
 #define HAS_SUMSQUAREERROR_AVX512VNNI
 #define HAS_HASHDJB2_AVX512BW
 #define HAS_SSIM4X4ROW_AVX512BW
+#define HAS_SSIM4X4ROW_AVX512VNNI
 #define HAS_SSIMWINDOWROW_AVX512BW
 #endif
 #endif
@@ -82,6 +87,12 @@ extern "C" {
 #define HAS_SSIMWINDOWROW_AVX2
 #define HAS_ARGBDETECTROW_AVX2
 #endif
+#if defined(CLANG_HAS_AVXVNNI) || defined(GCC_HAS_AVXVNNI)
+#define HAS_SUMSQUAREERROR_AVXVNNI
+#if defined(__x86_64__)
+#define HAS_SSIM4X4ROW_AVXVNNI
+#endif
+#endif
 #if defined(__x86_64__) && \
     (defined(CLANG_HAS_AVX512) || defined(GCC_HAS_AVX512))
 #define HAS_HAMMINGDISTANCE_AVX512BW
@@ -90,6 +101,7 @@ extern "C" {
 #define HAS_SUMSQUAREERROR_AVX512VNNI
 #define HAS_HASHDJB2_AVX512BW
 #define HAS_SSIM4X4ROW_AVX512BW
+#define HAS_SSIM4X4ROW_AVX512VNNI
 #define HAS_SSIMWINDOWROW_AVX512BW
 #endif
 #endif
@@ -234,6 +246,9 @@ uint32_t SumSquareError_SSE2(const uint8_t* src_a,
 uint32_t SumSquareError_AVX2(const uint8_t* src_a,
                              const uint8_t* src_b,
                              int count);
+uint32_t SumSquareError_AVXVNNI(const uint8_t* src_a,
+                                const uint8_t* src_b,
+                                int count);
 uint32_t SumSquareError_AVX512BW(const uint8_t* src_a,
                                  const uint8_t* src_b,
                                  int count);
@@ -291,12 +306,24 @@ void Ssim4x4Row_AVX2(const uint8_t* src_a,
                      int stride_b,
                      uint32_t* dst,
                      int width);
+void Ssim4x4Row_AVXVNNI(const uint8_t* src_a,
+                        int stride_a,
+                        const uint8_t* src_b,
+                        int stride_b,
+                        uint32_t* dst,
+                        int width);
 void Ssim4x4Row_AVX512BW(const uint8_t* src_a,
                          int stride_a,
                          const uint8_t* src_b,
                          int stride_b,
                          uint32_t* dst,
                          int width);
+void Ssim4x4Row_AVX512VNNI(const uint8_t* src_a,
+                           int stride_a,
+                           const uint8_t* src_b,
+                           int stride_b,
+                           uint32_t* dst,
+                           int width);
 void Ssim4x4Row_NEON(const uint8_t* src_a,
                      int stride_a,
                      const uint8_t* src_b,

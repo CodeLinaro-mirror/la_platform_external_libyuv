@@ -884,6 +884,11 @@ static int ScaleUVDown4Box(int src_width,
     ScaleUVRowDown4Box = ScaleUVRowDown4Box_AVX512BW;
   }
 #endif
+#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512VNNI)
+  if (TestCpuFlag(kCpuHasAVX512VNNI)) {
+    ScaleUVRowDown4Box = ScaleUVRowDown4Box_AVX512VNNI;
+  }
+#endif
 #if defined(HAS_SCALEUVROWDOWN4BOX_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     ScaleUVRowDown4Box = ScaleUVRowDown4Box_Any_NEON;

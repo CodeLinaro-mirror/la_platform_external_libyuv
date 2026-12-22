@@ -154,7 +154,9 @@ extern "C" {
 #define HAS_SCALEROWDOWN4BOX_16_AVX512BW
 #define HAS_SCALEARGBROWDOWN2_AVX512BW
 #define HAS_SCALEARGBROWDOWN4BOX_AVX512BW
+#define HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI
 #define HAS_SCALEUVROWDOWN4BOX_AVX512BW
+#define HAS_SCALEUVROWDOWN4BOX_AVX512VNNI
 #define HAS_SCALEUVROWDOWN4BOX_16_AVX512BW
 #define HAS_SCALEFILTERCOLS_AVX512BW
 #define HAS_SCALEFILTERCOLS_16_AVX512BW
@@ -3781,6 +3783,10 @@ void ScaleARGBRowDown4Box_AVX512BW(const uint8_t* src_argb,
                                    ptrdiff_t src_stride,
                                    uint8_t* dst_argb,
                                    int dst_width);
+void ScaleARGBRowDown4Box_AVX512VNNI(const uint8_t* src_argb,
+                                     ptrdiff_t src_stride,
+                                     uint8_t* dst_argb,
+                                     int dst_width);
 void ScaleARGBRowDown4Box_NEON(const uint8_t* src_argb,
                                ptrdiff_t src_stride,
                                uint8_t* dst_argb,
@@ -3854,6 +3860,10 @@ void ScaleUVRowDown4Box_AVX512BW(const uint8_t* src_uv,
                                  ptrdiff_t src_stride,
                                  uint8_t* dst_uv,
                                  int dst_width);
+void ScaleUVRowDown4Box_AVX512VNNI(const uint8_t* src_uv,
+                                   ptrdiff_t src_stride,
+                                   uint8_t* dst_uv,
+                                   int dst_width);
 void ScaleUVRowDown4Box_NEON(const uint8_t* src_uv,
                              ptrdiff_t src_stride,
                              uint8_t* dst_uv,

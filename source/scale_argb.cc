@@ -213,6 +213,11 @@ static int ScaleARGBDown4Box(int src_width,
     ScaleARGBRowDown4Box = ScaleARGBRowDown4Box_AVX512BW;
   }
 #endif
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI)
+  if (TestCpuFlag(kCpuHasAVX512VNNI)) {
+    ScaleARGBRowDown4Box = ScaleARGBRowDown4Box_AVX512VNNI;
+  }
+#endif
 #if defined(HAS_SCALEARGBROWDOWN4BOX_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     ScaleARGBRowDown4Box = ScaleARGBRowDown4Box_Any_NEON;

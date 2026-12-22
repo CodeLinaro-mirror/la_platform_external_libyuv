@@ -37,6 +37,7 @@ extern "C" {
 #define LIBYUV_TARGET_F16C __attribute__((target("avx,f16c")))
 #define LIBYUV_TARGET_AVX2 __attribute__((target("avx2")))
 #define LIBYUV_TARGET_AVX2_FMA __attribute__((target("avx2,fma")))
+#define LIBYUV_TARGET_AVXVNNI __attribute__((target("avxvnni,avx2")))
 #define LIBYUV_TARGET_AVX512BW \
   __attribute__((target("avx512bw,avx512vl,avx512f")))
 #define LIBYUV_TARGET_AVX512VBMI \
@@ -51,6 +52,7 @@ extern "C" {
 #define LIBYUV_TARGET_F16C
 #define LIBYUV_TARGET_AVX2
 #define LIBYUV_TARGET_AVX2_FMA
+#define LIBYUV_TARGET_AVXVNNI
 #define LIBYUV_TARGET_AVX512BW
 #define LIBYUV_TARGET_AVX512VBMI
 #define LIBYUV_TARGET_AVX512VNNI
@@ -461,6 +463,181 @@ void ARGBToYMatrixRow_AVX2(const uint8_t* src_argb,
 }
 #endif  // defined(HAS_ARGBTOYMATRIXROW_AVX2)
 
+#if defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+LIBYUV_TARGET_AVXVNNI
+void ARGBToYMatrixRow_AVXVNNI(const uint8_t* src_argb,
+                              uint8_t* dst_y,
+                              int width,
+                              const struct ArgbConstants* c) {
+  const __m256i ymm_coeff = _mm256_loadu_si256((const __m256i*)c->kRGBToY);
+  const __m256i ymm_80 = _mm256_set1_epi8((char)0x80);
+  const __m256i ymm_bias =
+      _mm256_dpbusd_avx_epi32(_mm256_setzero_si256(), ymm_coeff, ymm_80);
+  const __m256i ymm_add = _mm256_sub_epi32(
+      _mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)c->kAddY)),
+      ymm_bias);
+  const __m256i perm_mask = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+
+  while (width > 0) {
+    __m256i s0 =
+        _mm256_xor_si256(_mm256_loadu_si256((const __m256i*)src_argb), ymm_80);
+    __m256i s1 = _mm256_xor_si256(
+        _mm256_loadu_si256((const __m256i*)(src_argb + 32)), ymm_80);
+    __m256i s2 = _mm256_xor_si256(
+        _mm256_loadu_si256((const __m256i*)(src_argb + 64)), ymm_80);
+    __m256i s3 = _mm256_xor_si256(
+        _mm256_loadu_si256((const __m256i*)(src_argb + 96)), ymm_80);
+    src_argb += 128;
+
+    __m256i y0 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s0);
+    __m256i y1 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s1);
+    __m256i y2 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s2);
+    __m256i y3 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s3);
+
+    __m256i p0 = _mm256_srli_epi16(_mm256_packus_epi32(y0, y1), 8);
+    __m256i p1 = _mm256_srli_epi16(_mm256_packus_epi32(y2, y3), 8);
+    __m256i out =
+        _mm256_permutevar8x32_epi32(_mm256_packus_epi16(p0, p1), perm_mask);
+    _mm256_storeu_si256((__m256i*)dst_y, out);
+    dst_y += 32;
+    width -= 32;
+  }
+  _mm256_zeroupper();
+}
+#endif  // defined(HAS_ARGBTOYMATRIXROW_AVXVNNI)
+
+#if defined(HAS_ARGBTOUV444MATRIXROW_AVXVNNI)
+LIBYUV_TARGET_AVXVNNI
+void ARGBToUV444MatrixRow_AVXVNNI(const uint8_t* src_argb,
+                                  uint8_t* dst_u,
+                                  uint8_t* dst_v,
+                                  int width,
+                                  const struct ArgbConstants* c) {
+  const __m256i ymm_u = _mm256_loadu_si256((const __m256i*)c->kRGBToU);
+  const __m256i ymm_v = _mm256_loadu_si256((const __m256i*)c->kRGBToV);
+  const __m256i ymm_8000 = _mm256_loadu_si256((const __m256i*)c->kAddUV);
+  const __m256i perm_mask = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+  const __m256i zero = _mm256_setzero_si256();
+
+  while (width > 0) {
+    __m256i s0 = _mm256_loadu_si256((const __m256i*)src_argb);
+    __m256i s1 = _mm256_loadu_si256((const __m256i*)(src_argb + 32));
+    __m256i s2 = _mm256_loadu_si256((const __m256i*)(src_argb + 64));
+    __m256i s3 = _mm256_loadu_si256((const __m256i*)(src_argb + 96));
+    src_argb += 128;
+
+    __m256i u0 = _mm256_dpbusd_avx_epi32(zero, s0, ymm_u);
+    __m256i u1 = _mm256_dpbusd_avx_epi32(zero, s1, ymm_u);
+    __m256i u2 = _mm256_dpbusd_avx_epi32(zero, s2, ymm_u);
+    __m256i u3 = _mm256_dpbusd_avx_epi32(zero, s3, ymm_u);
+    __m256i up0 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(u0, u1)), 8);
+    __m256i up1 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(u2, u3)), 8);
+    _mm256_storeu_si256(
+        (__m256i*)dst_u,
+        _mm256_permutevar8x32_epi32(_mm256_packus_epi16(up0, up1), perm_mask));
+
+    __m256i v0 = _mm256_dpbusd_avx_epi32(zero, s0, ymm_v);
+    __m256i v1 = _mm256_dpbusd_avx_epi32(zero, s1, ymm_v);
+    __m256i v2 = _mm256_dpbusd_avx_epi32(zero, s2, ymm_v);
+    __m256i v3 = _mm256_dpbusd_avx_epi32(zero, s3, ymm_v);
+    __m256i vp0 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(v0, v1)), 8);
+    __m256i vp1 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(v2, v3)), 8);
+    _mm256_storeu_si256(
+        (__m256i*)dst_v,
+        _mm256_permutevar8x32_epi32(_mm256_packus_epi16(vp0, vp1), perm_mask));
+
+    dst_u += 32;
+    dst_v += 32;
+    width -= 32;
+  }
+  _mm256_zeroupper();
+}
+#endif  // defined(HAS_ARGBTOUV444MATRIXROW_AVXVNNI)
+
+#if defined(HAS_RGBTOUV444MATRIXROW_AVXVNNI)
+LIBYUV_TARGET_AVXVNNI
+void RGBToUV444MatrixRow_AVXVNNI(const uint8_t* src_rgb,
+                                 uint8_t* dst_u,
+                                 uint8_t* dst_v,
+                                 int width,
+                                 const struct ArgbConstants* c) {
+  static const uint8_t kShuf0[32] = {
+      0u, 1u, 2u, 128u, 3u, 4u, 5u, 128u, 6u, 7u, 8u, 128u, 9u, 10u, 11u, 128u,
+      0u, 1u, 2u, 128u, 3u, 4u, 5u, 128u, 6u, 7u, 8u, 128u, 9u, 10u, 11u, 128u};
+  static const uint8_t kShuf1[32] = {4u,  5u,  6u,  128u, 7u,  8u,  9u,  128u,
+                                     10u, 11u, 12u, 128u, 13u, 14u, 15u, 128u,
+                                     4u,  5u,  6u,  128u, 7u,  8u,  9u,  128u,
+                                     10u, 11u, 12u, 128u, 13u, 14u, 15u, 128u};
+  const __m256i ymm_shuf0 = _mm256_loadu_si256((const __m256i*)kShuf0);
+  const __m256i ymm_shuf1 = _mm256_loadu_si256((const __m256i*)kShuf1);
+  const __m256i ymm_u = _mm256_loadu_si256((const __m256i*)c->kRGBToU);
+  const __m256i ymm_v = _mm256_loadu_si256((const __m256i*)c->kRGBToV);
+  const __m256i ymm_8000 = _mm256_loadu_si256((const __m256i*)c->kAddUV);
+  const __m256i perm_mask = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+  const __m256i zero = _mm256_setzero_si256();
+
+  while (width > 0) {
+    __m256i s0 = _mm256_shuffle_epi8(
+        _mm256_inserti128_si256(
+            _mm256_castsi128_si256(_mm_loadu_si128((const __m128i*)src_rgb)),
+            _mm_loadu_si128((const __m128i*)(src_rgb + 12)), 1),
+        ymm_shuf0);
+    __m256i s1 = _mm256_shuffle_epi8(
+        _mm256_inserti128_si256(
+            _mm256_castsi128_si256(
+                _mm_loadu_si128((const __m128i*)(src_rgb + 24))),
+            _mm_loadu_si128((const __m128i*)(src_rgb + 36)), 1),
+        ymm_shuf0);
+    __m256i s2 = _mm256_shuffle_epi8(
+        _mm256_inserti128_si256(
+            _mm256_castsi128_si256(
+                _mm_loadu_si128((const __m128i*)(src_rgb + 48))),
+            _mm_loadu_si128((const __m128i*)(src_rgb + 60)), 1),
+        ymm_shuf0);
+    __m256i s3 = _mm256_shuffle_epi8(
+        _mm256_inserti128_si256(
+            _mm256_castsi128_si256(
+                _mm_loadu_si128((const __m128i*)(src_rgb + 68))),
+            _mm_loadu_si128((const __m128i*)(src_rgb + 80)), 1),
+        ymm_shuf1);
+    src_rgb += 96;
+
+    __m256i u0 = _mm256_dpbusd_avx_epi32(zero, s0, ymm_u);
+    __m256i u1 = _mm256_dpbusd_avx_epi32(zero, s1, ymm_u);
+    __m256i u2 = _mm256_dpbusd_avx_epi32(zero, s2, ymm_u);
+    __m256i u3 = _mm256_dpbusd_avx_epi32(zero, s3, ymm_u);
+    __m256i up0 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(u0, u1)), 8);
+    __m256i up1 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(u2, u3)), 8);
+    _mm256_storeu_si256(
+        (__m256i*)dst_u,
+        _mm256_permutevar8x32_epi32(_mm256_packus_epi16(up0, up1), perm_mask));
+
+    __m256i v0 = _mm256_dpbusd_avx_epi32(zero, s0, ymm_v);
+    __m256i v1 = _mm256_dpbusd_avx_epi32(zero, s1, ymm_v);
+    __m256i v2 = _mm256_dpbusd_avx_epi32(zero, s2, ymm_v);
+    __m256i v3 = _mm256_dpbusd_avx_epi32(zero, s3, ymm_v);
+    __m256i vp0 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(v0, v1)), 8);
+    __m256i vp1 = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(v2, v3)), 8);
+    _mm256_storeu_si256(
+        (__m256i*)dst_v,
+        _mm256_permutevar8x32_epi32(_mm256_packus_epi16(vp0, vp1), perm_mask));
+
+    dst_u += 32;
+    dst_v += 32;
+    width -= 32;
+  }
+  _mm256_zeroupper();
+}
+#endif  // defined(HAS_RGBTOUV444MATRIXROW_AVXVNNI)
+
 #if defined(HAS_RGBTOYMATRIXROW_AVX2)
 LIBYUV_TARGET_AVX2
 void RGBToYMatrixRow_AVX2(const uint8_t* src_rgb,
@@ -525,6 +702,82 @@ void RGBToYMatrixRow_AVX2(const uint8_t* src_rgb,
   _mm256_zeroupper();
 }
 #endif  // defined(HAS_RGBTOYMATRIXROW_AVX2)
+
+#if defined(HAS_RGBTOYMATRIXROW_AVXVNNI)
+LIBYUV_TARGET_AVXVNNI
+void RGBToYMatrixRow_AVXVNNI(const uint8_t* src_rgb,
+                             uint8_t* dst_y,
+                             int width,
+                             const struct ArgbConstants* c) {
+  static const uint8_t kShuf0[32] = {
+      0u, 1u, 2u, 128u, 3u, 4u, 5u, 128u, 6u, 7u, 8u, 128u, 9u, 10u, 11u, 128u,
+      0u, 1u, 2u, 128u, 3u, 4u, 5u, 128u, 6u, 7u, 8u, 128u, 9u, 10u, 11u, 128u};
+  static const uint8_t kShuf1[32] = {4u,  5u,  6u,  128u, 7u,  8u,  9u,  128u,
+                                     10u, 11u, 12u, 128u, 13u, 14u, 15u, 128u,
+                                     4u,  5u,  6u,  128u, 7u,  8u,  9u,  128u,
+                                     10u, 11u, 12u, 128u, 13u, 14u, 15u, 128u};
+  const __m256i ymm_shuf0 = _mm256_loadu_si256((const __m256i*)kShuf0);
+  const __m256i ymm_shuf1 = _mm256_loadu_si256((const __m256i*)kShuf1);
+  const __m256i ymm_coeff = _mm256_loadu_si256((const __m256i*)c->kRGBToY);
+  const __m256i ymm_80 = _mm256_set1_epi8((char)0x80);
+  const __m256i ymm_bias =
+      _mm256_dpbusd_avx_epi32(_mm256_setzero_si256(), ymm_coeff, ymm_80);
+  const __m256i ymm_add = _mm256_sub_epi32(
+      _mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)c->kAddY)),
+      ymm_bias);
+  const __m256i perm_mask = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+
+  while (width > 0) {
+    __m256i s0 = _mm256_xor_si256(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)src_rgb)),
+                _mm_loadu_si128((const __m128i*)(src_rgb + 12)), 1),
+            ymm_shuf0),
+        ymm_80);
+    __m256i s1 = _mm256_xor_si256(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)(src_rgb + 24))),
+                _mm_loadu_si128((const __m128i*)(src_rgb + 36)), 1),
+            ymm_shuf0),
+        ymm_80);
+    __m256i s2 = _mm256_xor_si256(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)(src_rgb + 48))),
+                _mm_loadu_si128((const __m128i*)(src_rgb + 60)), 1),
+            ymm_shuf0),
+        ymm_80);
+    __m256i s3 = _mm256_xor_si256(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)(src_rgb + 68))),
+                _mm_loadu_si128((const __m128i*)(src_rgb + 80)), 1),
+            ymm_shuf1),
+        ymm_80);
+    src_rgb += 96;
+
+    __m256i y0 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s0);
+    __m256i y1 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s1);
+    __m256i y2 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s2);
+    __m256i y3 = _mm256_dpbusd_avx_epi32(ymm_add, ymm_coeff, s3);
+
+    __m256i p0 = _mm256_srli_epi16(_mm256_packus_epi32(y0, y1), 8);
+    __m256i p1 = _mm256_srli_epi16(_mm256_packus_epi32(y2, y3), 8);
+    __m256i out =
+        _mm256_permutevar8x32_epi32(_mm256_packus_epi16(p0, p1), perm_mask);
+    _mm256_storeu_si256((__m256i*)dst_y, out);
+    dst_y += 32;
+    width -= 32;
+  }
+  _mm256_zeroupper();
+}
+#endif  // defined(HAS_RGBTOYMATRIXROW_AVXVNNI)
 
 #ifdef HAS_RAWTOARGBROW_AVX2
 LIBYUV_TARGET_AVX2
@@ -2211,6 +2464,64 @@ void ARGBToUVMatrixRow_AVX2(const uint8_t* src_argb,
 }
 #endif  // HAS_ARGBTOUVMATRIXROW_AVX2
 
+#ifdef HAS_ARGBTOUVMATRIXROW_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ARGBToUVMatrixRow_AVXVNNI(const uint8_t* src_argb,
+                               int src_stride_argb,
+                               uint8_t* dst_u,
+                               uint8_t* dst_v,
+                               int width,
+                               const struct ArgbConstants* c) {
+  static const uint8_t kShuf[32] = {0,  4,  1,  5,  2,  6,  3,  7,  8,  12, 9,
+                                    13, 10, 14, 11, 15, 0,  4,  1,  5,  2,  6,
+                                    3,  7,  8,  12, 9,  13, 10, 14, 11, 15};
+  const __m256i ymm_u = _mm256_loadu_si256((const __m256i*)c->kRGBToU);
+  const __m256i ymm_v = _mm256_loadu_si256((const __m256i*)c->kRGBToV);
+  const __m256i ymm_0101 = _mm256_set1_epi16(0x0101);
+  const __m256i ymm_shuf = _mm256_loadu_si256((const __m256i*)kShuf);
+  const __m256i ymm_8000 = _mm256_loadu_si256((const __m256i*)c->kAddUV);
+  const __m256i zero = _mm256_setzero_si256();
+
+  while (width > 0) {
+    __m256i r0 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)src_argb),
+                            ymm_shuf),
+        ymm_0101);
+    __m256i r1 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_argb + 32)),
+                            ymm_shuf),
+        ymm_0101);
+    const uint8_t* src_argb1 = src_argb + src_stride_argb;
+    __m256i r2 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)src_argb1),
+                            ymm_shuf),
+        ymm_0101);
+    __m256i r3 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_argb1 + 32)), ymm_shuf),
+        ymm_0101);
+    src_argb += 64;
+
+    r0 = _mm256_avg_epu16(_mm256_srli_epi16(_mm256_add_epi16(r0, r2), 1), zero);
+    r1 = _mm256_avg_epu16(_mm256_srli_epi16(_mm256_add_epi16(r1, r3), 1), zero);
+    __m256i avg = _mm256_packus_epi16(r0, r1);
+    __m256i du = _mm256_dpbusd_avx_epi32(zero, avg, ymm_u);
+    __m256i dv = _mm256_dpbusd_avx_epi32(zero, avg, ymm_v);
+    __m256i uv = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(du, dv)), 8);
+    uv = _mm256_packus_epi16(uv, uv);
+    __m128i out = _mm_unpacklo_epi16(_mm256_castsi256_si128(uv),
+                                     _mm256_extracti128_si256(uv, 1));
+    _mm_storel_epi64((__m128i*)dst_u, out);
+    _mm_storeh_pi((__m64*)dst_v, _mm_castsi128_ps(out));
+    dst_u += 8;
+    dst_v += 8;
+    width -= 16;
+  }
+  _mm256_zeroupper();
+}
+#endif  // HAS_ARGBTOUVMATRIXROW_AVXVNNI
+
 #ifdef HAS_RGBTOUVMATRIXROW_AVX2
 LIBYUV_TARGET_AVX2
 void RGBToUVMatrixRow_AVX2(const uint8_t* src_rgb,
@@ -2283,6 +2594,85 @@ void RGBToUVMatrixRow_AVX2(const uint8_t* src_rgb,
   _mm256_zeroupper();
 }
 #endif  // HAS_RGBTOUVMATRIXROW_AVX2
+
+#ifdef HAS_RGBTOUVMATRIXROW_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void RGBToUVMatrixRow_AVXVNNI(const uint8_t* src_rgb,
+                              int src_stride_rgb,
+                              uint8_t* dst_u,
+                              uint8_t* dst_v,
+                              int width,
+                              const struct ArgbConstants* c) {
+  static const uint8_t kShuf0[32] = {
+      0u, 3u, 1u, 4u, 2u, 5u, 128u, 128u, 6u, 9u, 7u, 10u, 8u, 11u, 128u, 128u,
+      0u, 3u, 1u, 4u, 2u, 5u, 128u, 128u, 6u, 9u, 7u, 10u, 8u, 11u, 128u, 128u};
+  static const uint8_t kShuf1[32] = {0u,  3u,  1u,  4u,  2u,  5u,  128u, 128u,
+                                     6u,  9u,  7u,  10u, 8u,  11u, 128u, 128u,
+                                     4u,  7u,  5u,  8u,  6u,  9u,  128u, 128u,
+                                     10u, 13u, 11u, 14u, 12u, 15u, 128u, 128u};
+  const __m256i ymm_u = _mm256_loadu_si256((const __m256i*)c->kRGBToU);
+  const __m256i ymm_v = _mm256_loadu_si256((const __m256i*)c->kRGBToV);
+  const __m256i ymm_0101 = _mm256_set1_epi16(0x0101);
+  const __m256i ymm_shuf0 = _mm256_loadu_si256((const __m256i*)kShuf0);
+  const __m256i ymm_shuf1 = _mm256_loadu_si256((const __m256i*)kShuf1);
+  const __m256i ymm_8000 = _mm256_loadu_si256((const __m256i*)c->kAddUV);
+  const __m256i zero = _mm256_setzero_si256();
+
+  while (width > 0) {
+    __m256i r0 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)src_rgb)),
+                _mm_loadu_si128((const __m128i*)(src_rgb + 12)), 1),
+            ymm_shuf0),
+        ymm_0101);
+    __m256i r1 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)(src_rgb + 24))),
+                _mm_loadu_si128((const __m128i*)(src_rgb + 32)), 1),
+            ymm_shuf1),
+        ymm_0101);
+    const uint8_t* src_rgb1 = src_rgb + src_stride_rgb;
+    __m256i r2 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)src_rgb1)),
+                _mm_loadu_si128((const __m128i*)(src_rgb1 + 12)), 1),
+            ymm_shuf0),
+        ymm_0101);
+    __m256i r3 = _mm256_maddubs_epi16(
+        _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(
+                _mm256_castsi128_si256(
+                    _mm_loadu_si128((const __m128i*)(src_rgb1 + 24))),
+                _mm_loadu_si128((const __m128i*)(src_rgb1 + 32)), 1),
+            ymm_shuf1),
+        ymm_0101);
+    src_rgb += 48;
+
+    r0 = _mm256_avg_epu16(_mm256_srli_epi16(_mm256_add_epi16(r0, r2), 1), zero);
+    r1 = _mm256_avg_epu16(_mm256_srli_epi16(_mm256_add_epi16(r1, r3), 1), zero);
+    __m256i avg = _mm256_packus_epi16(r0, r1);
+    __m256i du = _mm256_dpbusd_avx_epi32(zero, avg, ymm_u);
+    __m256i dv = _mm256_dpbusd_avx_epi32(zero, avg, ymm_v);
+    __m256i uv = _mm256_srli_epi16(
+        _mm256_sub_epi16(ymm_8000, _mm256_packs_epi32(du, dv)), 8);
+    uv = _mm256_packus_epi16(uv, uv);
+    __m128i out = _mm_unpacklo_epi16(_mm256_castsi256_si128(uv),
+                                     _mm256_extracti128_si256(uv, 1));
+    _mm_storel_epi64((__m128i*)dst_u, out);
+    _mm_storeh_pi((__m64*)dst_v, _mm_castsi128_ps(out));
+    dst_u += 8;
+    dst_v += 8;
+    width -= 16;
+  }
+  _mm256_zeroupper();
+}
+#endif  // HAS_RGBTOUVMATRIXROW_AVXVNNI
 
 #ifdef HAS_CONVERT8TO16ROW_AVX2
 LIBYUV_TARGET_AVX2
@@ -7370,6 +7760,39 @@ void ARGBSepiaRow_AVX2(uint8_t* dst_argb, int width) {
 }
 #endif  // HAS_ARGBSEPIAROW_AVX2
 
+#ifdef HAS_ARGBSEPIAROW_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ARGBSepiaRow_AVXVNNI(uint8_t* dst_argb, int width) {
+  static const int8_t kShuf[32] = {0,  4,  8, 12, 1,  5,  9, 13, 2,  6, 10,
+                                   14, 3,  7, 11, 15, 0,  4, 8,  12, 1, 5,
+                                   9,  13, 2, 6,  10, 14, 3, 7,  11, 15};
+  if (width >= 8) {
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i c_b = _mm256_set1_epi32(0x00234411);
+    const __m256i c_g = _mm256_set1_epi32(0x002d5816);
+    const __m256i c_r = _mm256_set1_epi32(0x00326218);
+    const __m256i shuf = _mm256_loadu_si256((const __m256i*)kShuf);
+    while (width >= 8) {
+      __m256i v0 = _mm256_loadu_si256((const __m256i*)dst_argb);
+      __m256i b = _mm256_srli_epi32(_mm256_dpbusd_avx_epi32(zero, v0, c_b), 7);
+      __m256i g = _mm256_srli_epi32(_mm256_dpbusd_avx_epi32(zero, v0, c_g), 7);
+      __m256i r = _mm256_srli_epi32(_mm256_dpbusd_avx_epi32(zero, v0, c_r), 7);
+      __m256i a = _mm256_srli_epi32(v0, 24);
+      __m256i bg = _mm256_packus_epi32(b, g);
+      __m256i ra = _mm256_packus_epi32(r, a);
+      __m256i out = _mm256_shuffle_epi8(_mm256_packus_epi16(bg, ra), shuf);
+      _mm256_storeu_si256((__m256i*)dst_argb, out);
+      dst_argb += 32;
+      width -= 8;
+    }
+    _mm256_zeroupper();
+  }
+  if (width > 0) {
+    ARGBSepiaRow_C(dst_argb, width);
+  }
+}
+#endif  // HAS_ARGBSEPIAROW_AVXVNNI
+
 #ifdef HAS_ARGBCOLORMATRIXROW_AVX2
 LIBYUV_TARGET_AVX2
 void ARGBColorMatrixRow_AVX2(const uint8_t* src_argb,
@@ -7409,6 +7832,48 @@ void ARGBColorMatrixRow_AVX2(const uint8_t* src_argb,
   }
 }
 #endif  // HAS_ARGBCOLORMATRIXROW_AVX2
+
+#ifdef HAS_ARGBCOLORMATRIXROW_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ARGBColorMatrixRow_AVXVNNI(const uint8_t* src_argb,
+                                uint8_t* dst_argb,
+                                const int8_t* matrix_argb,
+                                int width) {
+  static const int8_t kShuf[32] = {0,  4,  8, 12, 1,  5,  9, 13, 2,  6, 10,
+                                   14, 3,  7, 11, 15, 0,  4, 8,  12, 1, 5,
+                                   9,  13, 2, 6,  10, 14, 3, 7,  11, 15};
+  if (width >= 8) {
+    const __m256i zero = _mm256_setzero_si256();
+    const __m128i m128 = _mm_loadu_si128((const __m128i*)matrix_argb);
+    const __m256i m0 = _mm256_set1_epi32(_mm_cvtsi128_si32(m128));
+    const __m256i m1 =
+        _mm256_set1_epi32(_mm_cvtsi128_si32(_mm_srli_si128(m128, 4)));
+    const __m256i m2 =
+        _mm256_set1_epi32(_mm_cvtsi128_si32(_mm_srli_si128(m128, 8)));
+    const __m256i m3 =
+        _mm256_set1_epi32(_mm_cvtsi128_si32(_mm_srli_si128(m128, 12)));
+    const __m256i shuf = _mm256_loadu_si256((const __m256i*)kShuf);
+    while (width >= 8) {
+      __m256i v0 = _mm256_loadu_si256((const __m256i*)src_argb);
+      src_argb += 32;
+      __m256i b = _mm256_dpbusd_avx_epi32(zero, v0, m0);
+      __m256i g = _mm256_dpbusd_avx_epi32(zero, v0, m1);
+      __m256i r = _mm256_dpbusd_avx_epi32(zero, v0, m2);
+      __m256i a = _mm256_dpbusd_avx_epi32(zero, v0, m3);
+      __m256i bg = _mm256_srai_epi16(_mm256_packs_epi32(b, g), 6);
+      __m256i ra = _mm256_srai_epi16(_mm256_packs_epi32(r, a), 6);
+      __m256i out = _mm256_shuffle_epi8(_mm256_packus_epi16(bg, ra), shuf);
+      _mm256_storeu_si256((__m256i*)dst_argb, out);
+      dst_argb += 32;
+      width -= 8;
+    }
+    _mm256_zeroupper();
+  }
+  if (width > 0) {
+    ARGBColorMatrixRow_C(src_argb, dst_argb, matrix_argb, width);
+  }
+}
+#endif  // HAS_ARGBCOLORMATRIXROW_AVXVNNI
 
 #ifdef HAS_ARGBQUANTIZEROW_AVX2
 LIBYUV_TARGET_AVX2
@@ -10750,6 +11215,39 @@ void ARGBGrayRow_AVX2(const uint8_t* src_argb, uint8_t* dst_argb, int width) {
   }
 }
 #endif  // HAS_ARGBGRAYROW_AVX2
+
+#ifdef HAS_ARGBGRAYROW_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ARGBGrayRow_AVXVNNI(const uint8_t* src_argb,
+                         uint8_t* dst_argb,
+                         int width) {
+  static const uint8_t kShufGrayByte1[32] = {
+      1, 1, 1, 0x80, 5, 5, 5, 0x80, 9, 9, 9, 0x80, 13, 13, 13, 0x80,
+      1, 1, 1, 0x80, 5, 5, 5, 0x80, 9, 9, 9, 0x80, 13, 13, 13, 0x80};
+  if (width >= 8) {
+    const __m256i c_coeff = _mm256_set1_epi32(0x004d961d);
+    const __m256i c_sub128 = _mm256_set1_epi8((char)0x80);
+    const __m256i c_bias = _mm256_set1_epi32(32896);
+    const __m256i c_shuf = _mm256_loadu_si256((const __m256i*)kShufGrayByte1);
+    const __m256i c_alpha = _mm256_set1_epi32((int)0xff000000u);
+    while (width >= 8) {
+      __m256i s = _mm256_loadu_si256((const __m256i*)src_argb);
+      src_argb += 32;
+      __m256i y = _mm256_dpbusd_avx_epi32(c_bias, c_coeff,
+                                          _mm256_xor_si256(s, c_sub128));
+      __m256i out = _mm256_or_si256(_mm256_and_si256(s, c_alpha),
+                                    _mm256_shuffle_epi8(y, c_shuf));
+      _mm256_storeu_si256((__m256i*)dst_argb, out);
+      dst_argb += 32;
+      width -= 8;
+    }
+    _mm256_zeroupper();
+  }
+  if (width > 0) {
+    ARGBGrayRow_C(src_argb, dst_argb, width);
+  }
+}
+#endif  // HAS_ARGBGRAYROW_AVXVNNI
 
 #ifdef HAS_MERGERGBROW_AVX2
 LIBYUV_TARGET_AVX2

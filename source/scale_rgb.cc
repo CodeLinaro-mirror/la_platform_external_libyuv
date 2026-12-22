@@ -832,9 +832,22 @@ static ScaleARGBRowDown2Func GetScaleARGBRowDown4Box(int dst_width) {
     }
   }
 #endif
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    fn = ScaleARGBRowDown4Box_Any_AVXVNNI;
+    if (IS_ALIGNED(dst_width, 4)) {
+      fn = ScaleARGBRowDown4Box_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     fn = ScaleARGBRowDown4Box_AVX512BW;
+  }
+#endif
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI)
+  if (TestCpuFlag(kCpuHasAVX512VNNI)) {
+    fn = ScaleARGBRowDown4Box_AVX512VNNI;
   }
 #endif
 #if defined(HAS_SCALEARGBROWDOWN4BOX_NEON)

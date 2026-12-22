@@ -2999,6 +2999,66 @@ void ARGBToUV444MatrixRow_NEON_I8MM(const uint8_t* src_argb,
         "v29");
 }
 
+void RGBToUV444MatrixRow_NEON_I8MM(const uint8_t* src_rgb,
+                                   uint8_t* dst_u,
+                                   uint8_t* dst_v,
+                                   int width,
+                                   const struct ArgbConstants* c) {
+  static const uint8_t kTblRGB24ToBGR0[64] __attribute__((aligned(16))) = {
+      0,  1,  2,  255, 3,  4,  5,  255, 6,  7,  8,  255, 9,  10, 11, 255,
+      12, 13, 14, 255, 15, 16, 17, 255, 18, 19, 20, 255, 21, 22, 23, 255,
+      8,  9,  10, 255, 11, 12, 13, 255, 14, 15, 16, 255, 17, 18, 19, 255,
+      4,  5,  6,  255, 7,  8,  9,  255, 10, 11, 12, 255, 13, 14, 15, 255};
+  asm volatile(
+      "ldr         q16, [%[c], #16]              \n"  // kRGBToU
+      "ldr         q17, [%[c], #32]              \n"  // kRGBToV
+      "ldr         s0, [%[c], #64]               \n"  // kAddUV
+      "dup         v18.8h, v0.h[0]               \n"
+      "ldp         q28, q29, [%[tbl]]            \n"
+      "ldp         q30, q31, [%[tbl], #32]       \n"
+      "1:          \n"
+      "ld1         {v0.16b, v1.16b, v2.16b}, [%[src]], #48 \n"
+      "prfm        pldl1keep, [%[src], 448]      \n"
+      "subs        %w[width], %w[width], #16     \n"
+      "tbl         v4.16b, {v0.16b}, v28.16b     \n"
+      "tbl         v5.16b, {v0.16b, v1.16b}, v29.16b \n"
+      "tbl         v6.16b, {v1.16b, v2.16b}, v30.16b \n"
+      "tbl         v7.16b, {v2.16b}, v31.16b     \n"
+      "movi        v20.4s, #0                    \n"
+      "movi        v21.4s, #0                    \n"
+      "movi        v22.4s, #0                    \n"
+      "movi        v23.4s, #0                    \n"
+      "usdot       v20.4s, v4.16b, v16.16b       \n"
+      "usdot       v21.4s, v5.16b, v16.16b       \n"
+      "usdot       v22.4s, v6.16b, v16.16b       \n"
+      "usdot       v23.4s, v7.16b, v16.16b       \n"
+      "movi        v24.4s, #0                    \n"
+      "movi        v25.4s, #0                    \n"
+      "movi        v26.4s, #0                    \n"
+      "movi        v27.4s, #0                    \n"
+      "usdot       v24.4s, v4.16b, v17.16b       \n"
+      "usdot       v25.4s, v5.16b, v17.16b       \n"
+      "usdot       v26.4s, v6.16b, v17.16b       \n"
+      "usdot       v27.4s, v7.16b, v17.16b       \n"
+      "uzp1        v20.8h, v20.8h, v21.8h        \n"
+      "uzp1        v22.8h, v22.8h, v23.8h        \n"
+      "uzp1        v24.8h, v24.8h, v25.8h        \n"
+      "uzp1        v26.8h, v26.8h, v27.8h        \n"
+      "subhn       v0.8b, v18.8h, v20.8h         \n"
+      "subhn2      v0.16b, v18.8h, v22.8h        \n"
+      "subhn       v1.8b, v18.8h, v24.8h         \n"
+      "subhn2      v1.16b, v18.8h, v26.8h        \n"
+      "str         q0, [%[dst_u]], #16           \n"
+      "str         q1, [%[dst_v]], #16           \n"
+      "b.gt        1b                            \n"
+      : [src] "+r"(src_rgb), [dst_u] "+r"(dst_u), [dst_v] "+r"(dst_v),
+        [width] "+r"(width)
+      : [c] "r"(c), [tbl] "r"(kTblRGB24ToBGR0)
+      : "memory", "cc", "v0", "v1", "v2", "v4", "v5", "v6", "v7", "v16", "v17",
+        "v18", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28",
+        "v29", "v30", "v31");
+}
+
 // RGB to BT601 coefficients
 // UB   0.875 coefficient = 112
 // UG -0.5781 coefficient = -74

@@ -9623,7 +9623,9 @@ void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
 }
 #endif  // HAS_SCALEROWDOWN4BOX_AVX512BW
 
-#ifdef HAS_SCALEROWDOWN4BOX_AVX512VNNI
+#if defined(HAS_SCALEROWDOWN4BOX_AVX512VNNI) ||     \
+    defined(HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI) || \
+    defined(HAS_SCALEUVROWDOWN4BOX_AVX512VNNI)
 static const uint8_t kPackOddDown4_AVX512VNNI[64] __attribute__((
     aligned(64))) = {
     1, 3, 5, 7, 9, 11, 13, 15, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
@@ -9633,6 +9635,9 @@ static const uint8_t kPackOddDown4_AVX512VNNI[64] __attribute__((
 static const int32_t kPermDown4Box_AVX512VNNI[16]
     __attribute__((aligned(64))) = {0, 4, 8, 12, 1, 5, 9, 13,
                                     0, 0, 0, 0,  0, 0, 0, 0};
+#endif
+
+#ifdef HAS_SCALEROWDOWN4BOX_AVX512VNNI
 
 LIBYUV_TARGET_AVX512VNNI
 void ScaleRowDown4Box_AVX512VNNI(const uint8_t* src_ptr,
@@ -10019,13 +10024,21 @@ static const int32_t kPermDown4Box8_AVX512[8] = {0, 2, 4, 6, 1, 3, 5, 7};
 static const int32_t kPermDown4Box4_AVX512[8] = {0, 2, 4, 6, 0, 0, 0, 0};
 #endif
 
-#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW)
-static const uint8_t kShufARGBDown4_AVX512[16] = {
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW) || \
+    defined(HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI)
+static const uint8_t kShufARGBDown4_AVX512[64] __attribute__((aligned(64))) = {
+    0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15,
+    0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15,
+    0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15,
     0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15};
 #endif
 
-#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512BW)
-static const uint8_t kShufUVDown4_AVX512[16] = {
+#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512BW) || \
+    defined(HAS_SCALEUVROWDOWN4BOX_AVX512VNNI)
+static const uint8_t kShufUVDown4_AVX512[64] __attribute__((aligned(64))) = {
+    0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15,
+    0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15,
+    0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15,
     0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15};
 #endif
 
@@ -10253,6 +10266,120 @@ void ScaleARGBRowDown4Box_AVX512BW(const uint8_t* src_argb,
         "xmm16", "k1");
 }
 #endif  // HAS_SCALEARGBROWDOWN4BOX_AVX512BW
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI
+LIBYUV_TARGET_AVX512VNNI
+void ScaleARGBRowDown4Box_AVX512VNNI(const uint8_t* src_argb,
+                                     ptrdiff_t src_stride,
+                                     uint8_t* dst_argb,
+                                     int dst_width) {
+  ptrdiff_t stride3 = src_stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vmovdqa32   %[pack],%%zmm4                \n"
+      "vmovdqa32   %[perm],%%zmm5                \n"
+      "vmovdqa32   %[shuf],%%zmm16               \n"
+      "vpternlogd  $0xff,%%zmm7,%%zmm7,%%zmm7    \n"
+      "vpsrld      $0x1f,%%zmm7,%%zmm6           \n"
+      "vpabsb      %%zmm7,%%zmm7                 \n"
+      "vpsllw      $0x4,%%zmm7,%%zmm7            \n"  // 0x10101010 (i8 +16)
+      "vpslld      $0x7,%%zmm6,%%zmm6            \n"  // 0x00000080 (8 * 16)
+      "sub         $0x8,%[w]                     \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqa64   %%zmm6,%%zmm1                 \n"
+      "vmovdqu8    (%[src]),%%zmm2               \n"
+      "vmovdqu8    0x40(%[src]),%%zmm3           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],1),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],2),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "vmovdqu8    0x40(%[src],%[stride3],1),%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vpackusdw   %%zmm1,%%zmm0,%%zmm0          \n"
+      "vpshufb     %%zmm4,%%zmm0,%%zmm0          \n"
+      "vpermd      %%zmm0,%%zmm5,%%zmm0          \n"
+      "vmovdqu     %%ymm0,(%[dst])               \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x4,%[w]                     \n"
+      "jl          3f                            \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqu8    (%[src]),%%zmm2               \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpsrld      $0x8,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x4,%[w]                     \n"
+
+      "3:          \n"
+      "add         $0x4,%[w]                     \n"
+      "jle         99f                           \n"
+      "shl         $0x2,%k[w]                    \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovw       %k[temp],%%k1                 \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqu32   (%[src]),%%zmm2%{%%k1%}%{z%}  \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu32   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpsrld      $0x8,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(src_stride), [stride3] "r"(stride3),
+        [shuf] "m"(kShufARGBDown4_AVX512), [pack] "m"(kPackOddDown4_AVX512VNNI),
+        [perm] "m"(kPermDown4Box_AVX512VNNI)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "xmm7", "xmm16", "k1");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI
 
 #ifdef HAS_SCALEUVROWDOWN4BOX_SSE2
 void ScaleUVRowDown4Box_SSE2(const uint8_t* src_uv,
@@ -10654,6 +10781,120 @@ void ScaleUVRowDown4Box_AVX512BW(const uint8_t* src_uv,
         "xmm16", "k1");
 }
 #endif  // HAS_SCALEUVROWDOWN4BOX_AVX512BW
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVX512VNNI
+LIBYUV_TARGET_AVX512VNNI
+void ScaleUVRowDown4Box_AVX512VNNI(const uint8_t* src_uv,
+                                   ptrdiff_t src_stride,
+                                   uint8_t* dst_uv,
+                                   int dst_width) {
+  ptrdiff_t stride3 = src_stride * 3;
+  uintptr_t temp;
+  asm volatile(
+      "vmovdqa32   %[pack],%%zmm4                \n"
+      "vmovdqa32   %[perm],%%zmm5                \n"
+      "vmovdqa32   %[shuf],%%zmm16               \n"
+      "vpternlogd  $0xff,%%zmm7,%%zmm7,%%zmm7    \n"
+      "vpsrld      $0x1f,%%zmm7,%%zmm6           \n"
+      "vpabsb      %%zmm7,%%zmm7                 \n"
+      "vpsllw      $0x4,%%zmm7,%%zmm7            \n"  // 0x10101010 (i8 +16)
+      "vpslld      $0x7,%%zmm6,%%zmm6            \n"  // 0x00000080 (8 * 16)
+      "sub         $0x10,%[w]                    \n"
+      "jl          2f                            \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqa64   %%zmm6,%%zmm1                 \n"
+      "vmovdqu8    (%[src]),%%zmm2               \n"
+      "vmovdqu8    0x40(%[src]),%%zmm3           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],1),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vmovdqu8    0x40(%[src],%[stride],2),%%zmm3 \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "vmovdqu8    0x40(%[src],%[stride3],1),%%zmm3 \n"
+      "lea         0x80(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpshufb     %%zmm16,%%zmm3,%%zmm3         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpdpbusd    %%zmm7,%%zmm3,%%zmm1          \n"
+      "vpackusdw   %%zmm1,%%zmm0,%%zmm0          \n"
+      "vpshufb     %%zmm4,%%zmm0,%%zmm0          \n"
+      "vpermd      %%zmm0,%%zmm5,%%zmm0          \n"
+      "vmovdqu     %%ymm0,(%[dst])               \n"
+      "lea         0x20(%[dst]),%[dst]           \n"
+      "sub         $0x10,%[w]                    \n"
+      "jge         1b                            \n"
+
+      "2:          \n"
+      "add         $0x8,%[w]                     \n"
+      "jl          3f                            \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqu8    (%[src]),%%zmm2               \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],1),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride],2),%%zmm2   \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu8    (%[src],%[stride3],1),%%zmm2  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpsrld      $0x8,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+
+      "3:          \n"
+      "add         $0x8,%[w]                     \n"
+      "jle         99f                           \n"
+      "mov         $-1,%k[temp]                  \n"
+      "bzhi        %k[w],%k[temp],%k[temp]       \n"
+      "kmovb       %k[temp],%%k1                 \n"
+      "vmovdqa64   %%zmm6,%%zmm0                 \n"
+      "vmovdqu64   (%[src]),%%zmm2%{%%k1%}%{z%}  \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride],2),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vmovdqu64   (%[src],%[stride3],1),%%zmm2%{%%k1%}%{z%} \n"
+      "vpshufb     %%zmm16,%%zmm2,%%zmm2         \n"
+      "vpdpbusd    %%zmm7,%%zmm2,%%zmm0          \n"
+      "vpsrld      $0x8,%%zmm0,%%zmm0            \n"
+      "vpmovdb     %%zmm0,%%xmm0                 \n"
+      "vmovdqu16   %%xmm0,(%[dst])%{%%k1%}       \n"
+
+      "99:         \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [temp] "=&r"(temp)
+      : [stride] "r"(src_stride), [stride3] "r"(stride3),
+        [shuf] "m"(kShufUVDown4_AVX512), [pack] "m"(kPackOddDown4_AVX512VNNI),
+        [perm] "m"(kPermDown4Box_AVX512VNNI)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6",
+        "xmm7", "xmm16", "k1");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_AVX512VNNI
 
 #ifdef HAS_SCALEUVROWDOWN4BOX_16_SSE2
 void ScaleUVRowDown4Box_16_SSE2(const uint16_t* src_uv,

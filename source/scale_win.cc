@@ -6007,7 +6007,9 @@ void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
 }
 #endif  // HAS_SCALEROWDOWN4BOX_AVX512BW
 
-#ifdef HAS_SCALEROWDOWN4BOX_AVX512VNNI
+#if defined(HAS_SCALEROWDOWN4BOX_AVX512VNNI) ||     \
+    defined(HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI) || \
+    defined(HAS_SCALEUVROWDOWN4BOX_AVX512VNNI)
 LIBYUV_TARGET_AVX512VNNI
 static LIBYUV_ALWAYS_INLINE __m512i PermutexvarEpi32(__m512i idx, __m512i v) {
 #if defined(LIBYUV_MSAN)
@@ -6024,6 +6026,9 @@ static LIBYUV_ALWAYS_INLINE __m512i PermutexvarEpi32(__m512i idx, __m512i v) {
   return _mm512_permutexvar_epi32(idx, v);
 #endif
 }
+#endif
+
+#ifdef HAS_SCALEROWDOWN4BOX_AVX512VNNI
 
 LIBYUV_TARGET_AVX512VNNI
 void ScaleRowDown4Box_AVX512VNNI(const uint8_t* src_ptr,
@@ -6391,6 +6396,122 @@ void ScaleARGBRowDown4Box_AVX512BW(const uint8_t* src_argb,
 }
 #endif  // HAS_SCALEARGBROWDOWN4BOX_AVX512BW
 
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI
+LIBYUV_TARGET_AVX512VNNI
+void ScaleARGBRowDown4Box_AVX512VNNI(const uint8_t* src_argb,
+                                     ptrdiff_t src_stride,
+                                     uint8_t* dst_argb,
+                                     int dst_width) {
+  const ptrdiff_t s2 = src_stride * 2;
+  const ptrdiff_t s3 = src_stride * 3;
+  const __m512i mul16 = _mm512_set1_epi8(16);
+  const __m512i round128 = _mm512_set1_epi32(128);
+  const __m512i shuf = _mm512_broadcast_i32x4(
+      _mm_setr_epi8(0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15));
+  const __m512i pack_odd = _mm512_broadcast_i32x4(
+      _mm_setr_epi8(1, 3, 5, 7, 9, 11, 13, 15, -128, -128, -128, -128, -128,
+                    -128, -128, -128));
+  const __m512i perm =
+      _mm512_setr_epi32(0, 4, 8, 12, 1, 5, 9, 13, 0, 0, 0, 0, 0, 0, 0, 0);
+  while (dst_width >= 8) {
+    __m512i a0 = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)src_argb), shuf),
+        mul16);
+    __m512i a1 = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_argb + 64)),
+                            shuf),
+        mul16);
+    a0 = _mm512_dpbusd_epi32(
+        a0,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_argb + src_stride)), shuf),
+        mul16);
+    a1 = _mm512_dpbusd_epi32(
+        a1,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_argb + src_stride + 64)),
+            shuf),
+        mul16);
+    a0 = _mm512_dpbusd_epi32(
+        a0,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_argb + s2)),
+                            shuf),
+        mul16);
+    a1 = _mm512_dpbusd_epi32(
+        a1,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_argb + s2 + 64)), shuf),
+        mul16);
+    a0 = _mm512_dpbusd_epi32(
+        a0,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_argb + s3)),
+                            shuf),
+        mul16);
+    a1 = _mm512_dpbusd_epi32(
+        a1,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_argb + s3 + 64)), shuf),
+        mul16);
+    src_argb += 128;
+    __m512i p16 = _mm512_packus_epi32(a0, a1);
+    __m512i p8 = PermutexvarEpi32(perm, _mm512_shuffle_epi8(p16, pack_odd));
+    _mm256_storeu_si256((__m256i*)dst_argb, _mm512_castsi512_si256(p8));
+    dst_argb += 32;
+    dst_width -= 8;
+  }
+  if (dst_width >= 4) {
+    __m512i s = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)src_argb), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_argb + src_stride)), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_argb + s2)),
+                            shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_argb + s3)),
+                            shuf),
+        mul16);
+    src_argb += 64;
+    _mm_storeu_si128((__m128i*)dst_argb,
+                     _mm512_cvtepi32_epi8(_mm512_srli_epi32(s, 8)));
+    dst_argb += 16;
+    dst_width -= 4;
+  }
+  if (dst_width > 0) {
+    __mmask16 k = (__mmask16)((1U << (dst_width * 4)) - 1);
+    __m512i s = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_maskz_loadu_epi32(k, src_argb), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_maskz_loadu_epi32(k, src_argb + src_stride),
+                            shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_maskz_loadu_epi32(k, src_argb + s2), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_maskz_loadu_epi32(k, src_argb + s3), shuf),
+        mul16);
+    _mm_mask_storeu_epi8(dst_argb, k,
+                         _mm512_cvtepi32_epi8(_mm512_srli_epi32(s, 8)));
+  }
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_AVX512VNNI
+
 #ifdef HAS_SCALEUVROWDOWN4BOX_SSE2
 void ScaleUVRowDown4Box_SSE2(const uint8_t* src_uv,
                              ptrdiff_t src_stride,
@@ -6625,6 +6746,119 @@ void ScaleUVRowDown4Box_AVX512BW(const uint8_t* src_uv,
   }
 }
 #endif  // HAS_SCALEUVROWDOWN4BOX_AVX512BW
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVX512VNNI
+LIBYUV_TARGET_AVX512VNNI
+void ScaleUVRowDown4Box_AVX512VNNI(const uint8_t* src_uv,
+                                   ptrdiff_t src_stride,
+                                   uint8_t* dst_uv,
+                                   int dst_width) {
+  const ptrdiff_t s2 = src_stride * 2;
+  const ptrdiff_t s3 = src_stride * 3;
+  const __m512i mul16 = _mm512_set1_epi8(16);
+  const __m512i round128 = _mm512_set1_epi32(128);
+  const __m512i shuf = _mm512_broadcast_i32x4(
+      _mm_setr_epi8(0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15));
+  const __m512i pack_odd = _mm512_broadcast_i32x4(
+      _mm_setr_epi8(1, 3, 5, 7, 9, 11, 13, 15, -128, -128, -128, -128, -128,
+                    -128, -128, -128));
+  const __m512i perm =
+      _mm512_setr_epi32(0, 4, 8, 12, 1, 5, 9, 13, 0, 0, 0, 0, 0, 0, 0, 0);
+  while (dst_width >= 16) {
+    __m512i a0 = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)src_uv), shuf),
+        mul16);
+    __m512i a1 = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_uv + 64)),
+                            shuf),
+        mul16);
+    a0 = _mm512_dpbusd_epi32(
+        a0,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_uv + src_stride)), shuf),
+        mul16);
+    a1 = _mm512_dpbusd_epi32(
+        a1,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_uv + src_stride + 64)),
+            shuf),
+        mul16);
+    a0 = _mm512_dpbusd_epi32(
+        a0,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_uv + s2)),
+                            shuf),
+        mul16);
+    a1 = _mm512_dpbusd_epi32(
+        a1,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_uv + s2 + 64)), shuf),
+        mul16);
+    a0 = _mm512_dpbusd_epi32(
+        a0,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_uv + s3)),
+                            shuf),
+        mul16);
+    a1 = _mm512_dpbusd_epi32(
+        a1,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_uv + s3 + 64)), shuf),
+        mul16);
+    src_uv += 128;
+    __m512i p16 = _mm512_packus_epi32(a0, a1);
+    __m512i p8 = PermutexvarEpi32(perm, _mm512_shuffle_epi8(p16, pack_odd));
+    _mm256_storeu_si256((__m256i*)dst_uv, _mm512_castsi512_si256(p8));
+    dst_uv += 32;
+    dst_width -= 16;
+  }
+  if (dst_width >= 8) {
+    __m512i s = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)src_uv), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(
+            _mm512_loadu_si512((const __m512i*)(src_uv + src_stride)), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_uv + s2)),
+                            shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_loadu_si512((const __m512i*)(src_uv + s3)),
+                            shuf),
+        mul16);
+    src_uv += 64;
+    _mm_storeu_si128((__m128i*)dst_uv,
+                     _mm512_cvtepi32_epi8(_mm512_srli_epi32(s, 8)));
+    dst_uv += 16;
+    dst_width -= 8;
+  }
+  if (dst_width > 0) {
+    __mmask8 k = (__mmask8)((1U << dst_width) - 1);
+    __m512i s = _mm512_dpbusd_epi32(
+        round128,
+        _mm512_shuffle_epi8(_mm512_maskz_loadu_epi64(k, src_uv), shuf), mul16);
+    s = _mm512_dpbusd_epi32(
+        s,
+        _mm512_shuffle_epi8(_mm512_maskz_loadu_epi64(k, src_uv + src_stride),
+                            shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s, _mm512_shuffle_epi8(_mm512_maskz_loadu_epi64(k, src_uv + s2), shuf),
+        mul16);
+    s = _mm512_dpbusd_epi32(
+        s, _mm512_shuffle_epi8(_mm512_maskz_loadu_epi64(k, src_uv + s3), shuf),
+        mul16);
+    _mm_mask_storeu_epi16(dst_uv, k,
+                          _mm512_cvtepi32_epi8(_mm512_srli_epi32(s, 8)));
+  }
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_AVX512VNNI
 
 #ifdef HAS_SCALEUVROWDOWN4BOX_16_SSE2
 void ScaleUVRowDown4Box_16_SSE2(const uint16_t* src_uv,
