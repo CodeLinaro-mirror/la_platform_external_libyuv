@@ -5632,6 +5632,30 @@ void Convert16To8Row_RVV(const uint16_t* src_y,
 }
 #endif
 
+#ifdef HAS_CONVERT16TO8MSBROW_RVV
+void Convert16To8MSBRow_RVV(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  int vl;
+  asm volatile(
+      "1:          \n"
+      "vsetvli     %[vl], %[w], e8, m4, ta, ma   \n"
+      "vle16.v     v8, (%[src_y])                \n"
+      "vnsrl.wi    v16, v8, 8                    \n"
+      "vse8.v      v16, (%[dst_y])               \n"
+      "sub         %[w], %[w], %[vl]             \n"
+      "add         %[dst_y], %[dst_y], %[vl]     \n"
+      "slli        %[vl], %[vl], 1               \n"
+      "add         %[src_y], %[src_y], %[vl]     \n"
+      "bgtz        %[w], 1b                      \n"
+      : [src_y] "+r"(src_y),  // %[src_y]
+        [dst_y] "+r"(dst_y),  // %[dst_y]
+        [w] "+r"(width),      // %[w]
+        [vl] "=&r"(vl)        // %[vl]
+      :
+      : RVV_VL_CLOBBER "memory", "v8", "v9", "v10", "v11", "v12", "v13", "v14",
+        "v15", "v16", "v17", "v18", "v19");
+}
+#endif
+
 #ifdef HAS_CONVERT8TO16ROW_RVV
 // Use scale to convert lsb formats to msb, depending how many bits there are:
 // 512 = 9 bits

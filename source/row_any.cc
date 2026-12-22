@@ -2783,6 +2783,61 @@ ANY11T(AR64ToARGBRow_Any_AVX2, AR64ToARGBRow_AVX2, 8, 4, uint16_t, uint8_t, 7)
 ANY11T(AB64ToARGBRow_Any_AVX2, AB64ToARGBRow_AVX2, 8, 4, uint16_t, uint8_t, 7)
 #endif
 
+#ifdef HAS_CONVERT16TO8MSBROW_SSE2
+ANY11T(Convert16To8MSBRow_Any_SSE2,
+       Convert16To8MSBRow_SSE2,
+       2,
+       1,
+       uint16_t,
+       uint8_t,
+       15)
+#endif
+#ifdef HAS_CONVERT16TO8MSBROW_AVX2
+ANY11T(Convert16To8MSBRow_Any_AVX2,
+       Convert16To8MSBRow_AVX2,
+       2,
+       1,
+       uint16_t,
+       uint8_t,
+       31)
+#endif
+#ifdef HAS_CONVERT16TO8MSBROW_NEON
+ANY11T(Convert16To8MSBRow_Any_NEON,
+       Convert16To8MSBRow_NEON,
+       2,
+       1,
+       uint16_t,
+       uint8_t,
+       31)
+#endif
+#ifdef HAS_CONVERT16TO8MSBROW_LSX
+ANY11T(Convert16To8MSBRow_Any_LSX,
+       Convert16To8MSBRow_LSX,
+       2,
+       1,
+       uint16_t,
+       uint8_t,
+       15)
+#endif
+#ifdef HAS_CONVERT16TO8MSBROW_LASX
+ANY11T(Convert16To8MSBRow_Any_LASX,
+       Convert16To8MSBRow_LASX,
+       2,
+       1,
+       uint16_t,
+       uint8_t,
+       31)
+#endif
+#ifdef HAS_CONVERT16TO8MSBROW_WASMSIMD
+ANY11T(Convert16To8MSBRow_Any_WASMSIMD,
+       Convert16To8MSBRow_WASMSIMD,
+       2,
+       1,
+       uint16_t,
+       uint8_t,
+       15)
+#endif
+
 #ifdef HAS_ARGBTOAR64ROW_NEON
 ANY11T(ARGBToAR64Row_Any_NEON, ARGBToAR64Row_NEON, 4, 8, uint8_t, uint16_t, 7)
 #endif

@@ -3815,81 +3815,81 @@ static int Px10ToI420(const uint16_t* src_y,
     int y;
     const int uv_packed = src_uv_width * 2;
     const int uv_height = SUBSAMPLE(height, 1, 1);
-    void (*Convert16To8Row)(const uint16_t* src_y, uint8_t* dst_y, int scale,
-                            int width) = Convert16To8Row_C;
+    void (*Convert16To8MSBRow)(const uint16_t* src_y, uint8_t* dst_y,
+                               int width) = Convert16To8MSBRow_C;
     void (*SplitUVRow)(const uint8_t* src_uv, uint8_t* dst_u, uint8_t* dst_v,
                        int width) = SplitUVRow_C;
 
-#if defined(HAS_CONVERT16TO8ROW_NEON)
+#if defined(HAS_CONVERT16TO8MSBROW_NEON)
     if (TestCpuFlag(kCpuHasNEON)) {
-      Convert16To8Row = Convert16To8Row_Any_NEON;
-      if (IS_ALIGNED(uv_packed, 16)) {
-        Convert16To8Row = Convert16To8Row_NEON;
+      Convert16To8MSBRow = Convert16To8MSBRow_Any_NEON;
+      if (IS_ALIGNED(uv_packed, 32)) {
+        Convert16To8MSBRow = Convert16To8MSBRow_NEON;
       }
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_SVE2)
-    if (TestCpuFlag(kCpuHasSVE2)) {
-      Convert16To8Row = Convert16To8Row_SVE2;
-    }
-#endif
-#if defined(HAS_CONVERT16TO8ROW_SME)
+#if defined(HAS_CONVERT16TO8MSBROW_SME)
     if (TestCpuFlag(kCpuHasSME)) {
-      Convert16To8Row = Convert16To8Row_SME;
+      Convert16To8MSBRow = Convert16To8MSBRow_SME;
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_SSSE3)
-    if (TestCpuFlag(kCpuHasSSSE3)) {
-      Convert16To8Row = Convert16To8Row_Any_SSSE3;
+#if defined(HAS_CONVERT16TO8MSBROW_SSE2)
+    if (TestCpuFlag(kCpuHasSSE2)) {
+      Convert16To8MSBRow = Convert16To8MSBRow_Any_SSE2;
       if (IS_ALIGNED(uv_packed, 16)) {
-        Convert16To8Row = Convert16To8Row_SSSE3;
+        Convert16To8MSBRow = Convert16To8MSBRow_SSE2;
       }
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_AVX2)
+#if defined(HAS_CONVERT16TO8MSBROW_AVX2)
     if (TestCpuFlag(kCpuHasAVX2)) {
-      Convert16To8Row = Convert16To8Row_Any_AVX2;
+      Convert16To8MSBRow = Convert16To8MSBRow_Any_AVX2;
       if (IS_ALIGNED(uv_packed, 32)) {
-        Convert16To8Row = Convert16To8Row_AVX2;
+        Convert16To8MSBRow = Convert16To8MSBRow_AVX2;
       }
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_AVX512BW)
+#if defined(HAS_CONVERT16TO8MSBROW_AVX512BW)
     if (TestCpuFlag(kCpuHasAVX512BW)) {
-      Convert16To8Row = Convert16To8Row_AVX512BW;
+      Convert16To8MSBRow = Convert16To8MSBRow_AVX512BW;
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_RVV)
+#if defined(HAS_CONVERT16TO8MSBROW_AVX512VBMI)
+    if (TestCpuFlag(kCpuHasAVX512VBMI)) {
+      Convert16To8MSBRow = Convert16To8MSBRow_AVX512VBMI;
+    }
+#endif
+#if defined(HAS_CONVERT16TO8MSBROW_RVV)
     if (TestCpuFlag(kCpuHasRVV)) {
-      Convert16To8Row = Convert16To8Row_RVV;
+      Convert16To8MSBRow = Convert16To8MSBRow_RVV;
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_HVX)
+#if defined(HAS_CONVERT16TO8MSBROW_HVX)
     if (TestCpuFlag(kCpuHasHVX)) {
-      Convert16To8Row = Convert16To8Row_HVX;
+      Convert16To8MSBRow = Convert16To8MSBRow_HVX;
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_LSX)
+#if defined(HAS_CONVERT16TO8MSBROW_LSX)
     if (TestCpuFlag(kCpuHasLSX)) {
-      Convert16To8Row = Convert16To8Row_Any_LSX;
+      Convert16To8MSBRow = Convert16To8MSBRow_Any_LSX;
       if (IS_ALIGNED(uv_packed, 16)) {
-        Convert16To8Row = Convert16To8Row_LSX;
+        Convert16To8MSBRow = Convert16To8MSBRow_LSX;
       }
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_LASX)
+#if defined(HAS_CONVERT16TO8MSBROW_LASX)
     if (TestCpuFlag(kCpuHasLASX)) {
-      Convert16To8Row = Convert16To8Row_Any_LASX;
+      Convert16To8MSBRow = Convert16To8MSBRow_Any_LASX;
       if (IS_ALIGNED(uv_packed, 32)) {
-        Convert16To8Row = Convert16To8Row_LASX;
+        Convert16To8MSBRow = Convert16To8MSBRow_LASX;
       }
     }
 #endif
-#if defined(HAS_CONVERT16TO8ROW_WASMSIMD)
+#if defined(HAS_CONVERT16TO8MSBROW_WASMSIMD)
     if (TestCpuFlag(kCpuHasWASMSIMD)) {
-      Convert16To8Row = Convert16To8Row_Any_WASMSIMD;
+      Convert16To8MSBRow = Convert16To8MSBRow_Any_WASMSIMD;
       if (IS_ALIGNED(uv_packed, 16)) {
-        Convert16To8Row = Convert16To8Row_WASMSIMD;
+        Convert16To8MSBRow = Convert16To8MSBRow_WASMSIMD;
       }
     }
 #endif
@@ -3972,7 +3972,7 @@ static int Px10ToI420(const uint16_t* src_y,
       return 1;
     }
     for (y = 0; y < uv_height; ++y) {
-      Convert16To8Row(src_uv, row_uv, scale16, uv_packed);
+      Convert16To8MSBRow(src_uv, row_uv, uv_packed);
       SplitUVRow(row_uv, dst_u, dst_v, src_uv_width);
       src_uv += src_stride_uv;
       dst_u += dst_stride_u;

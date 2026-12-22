@@ -5879,6 +5879,24 @@ void Convert16To8Row_NEON(const uint16_t* src_y,
       : "cc", "memory", "v0", "v1", "v2");
 }
 
+void Convert16To8MSBRow_NEON(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  asm volatile(
+      "1:          \n"
+      "ldp         q0, q1, [%0], #32             \n"
+      "ldp         q2, q3, [%0], #32             \n"
+      "subs        %w2, %w2, #32                 \n"  // 32 src pixels per loop
+      "uzp2        v0.16b, v0.16b, v1.16b        \n"
+      "prfm        pldl1keep, [%0, 448]          \n"
+      "uzp2        v2.16b, v2.16b, v3.16b        \n"
+      "stp         q0, q2, [%1], #32             \n"  // store 32 pixels
+      "b.gt        1b                            \n"
+      : "+r"(src_y),  // %0
+        "+r"(dst_y),  // %1
+        "+r"(width)   // %2
+      :
+      : "cc", "memory", "v0", "v1", "v2", "v3");
+}
+
 void HalfRow_16To8_NEON(const uint16_t* src_uv,
                         ptrdiff_t src_uv_stride,
                         uint8_t* dst_uv,

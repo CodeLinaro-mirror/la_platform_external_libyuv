@@ -10345,6 +10345,90 @@ void Convert16To8Row_AVX512BW(const uint16_t* src_y,
 }
 #endif  // HAS_CONVERT16TO8ROW_AVX512BW
 
+#ifdef HAS_CONVERT16TO8MSBROW_AVX512BW
+LIBYUV_TARGET_AVX512BW
+void Convert16To8MSBRow_AVX512BW(const uint16_t* src_y,
+                                 uint8_t* dst_y,
+                                 int width) {
+  static const uint64_t kPermqPack64[8] = {0, 2, 4, 6, 1, 3, 5, 7};
+  const __m512i zmm_perm = _mm512_loadu_si512((const __m512i*)kPermqPack64);
+  while (width >= 64) {
+    __m512i y0 =
+        _mm512_srli_epi16(_mm512_loadu_si512((const __m512i*)src_y), 8);
+    __m512i y1 =
+        _mm512_srli_epi16(_mm512_loadu_si512((const __m512i*)(src_y + 32)), 8);
+    __m512i out = PermutexvarEpi64(zmm_perm, _mm512_packus_epi16(y0, y1));
+    _mm512_storeu_si512((__m512i*)dst_y, out);
+    src_y += 64;
+    dst_y += 64;
+    width -= 64;
+  }
+  if (width >= 32) {
+    __m512i y0 =
+        _mm512_srli_epi16(_mm512_loadu_si512((const __m512i*)src_y), 8);
+    _mm256_storeu_si256((__m256i*)dst_y, _mm512_cvtepi16_epi8(y0));
+    src_y += 32;
+    dst_y += 32;
+    width -= 32;
+  }
+  if (width > 0) {
+    __mmask32 k = (__mmask32)((1u << width) - 1u);
+    __m512i y0 = _mm512_srli_epi16(_mm512_maskz_loadu_epi16(k, src_y), 8);
+    _mm256_mask_storeu_epi8(dst_y, k, _mm512_cvtepi16_epi8(y0));
+  }
+  _mm256_zeroupper();
+}
+#endif  // HAS_CONVERT16TO8MSBROW_AVX512BW
+
+#ifdef HAS_CONVERT16TO8MSBROW_AVX512VBMI
+LIBYUV_TARGET_AVX512VBMI
+void Convert16To8MSBRow_AVX512VBMI(const uint16_t* src_y,
+                                   uint8_t* dst_y,
+                                   int width) {
+  static const uint8_t kIdxOdd128[64] = {
+      1,   3,   5,   7,   9,   11,  13,  15,  17,  19,  21,  23,  25,
+      27,  29,  31,  33,  35,  37,  39,  41,  43,  45,  47,  49,  51,
+      53,  55,  57,  59,  61,  63,  65,  67,  69,  71,  73,  75,  77,
+      79,  81,  83,  85,  87,  89,  91,  93,  95,  97,  99,  101, 103,
+      105, 107, 109, 111, 113, 115, 117, 119, 121, 123, 125, 127};
+  const __m512i zmm_idx = _mm512_loadu_si512((const __m512i*)kIdxOdd128);
+  while (width >= 128) {
+    __m512i y0 = _mm512_loadu_si512((const __m512i*)src_y);
+    __m512i y1 = _mm512_loadu_si512((const __m512i*)(src_y + 32));
+    __m512i y2 = _mm512_loadu_si512((const __m512i*)(src_y + 64));
+    __m512i y3 = _mm512_loadu_si512((const __m512i*)(src_y + 96));
+    _mm512_storeu_si512((__m512i*)dst_y, Permutex2varEpi8(y0, zmm_idx, y1));
+    _mm512_storeu_si512((__m512i*)(dst_y + 64),
+                        Permutex2varEpi8(y2, zmm_idx, y3));
+    src_y += 128;
+    dst_y += 128;
+    width -= 128;
+  }
+  if (width >= 64) {
+    __m512i y0 = _mm512_loadu_si512((const __m512i*)src_y);
+    __m512i y1 = _mm512_loadu_si512((const __m512i*)(src_y + 32));
+    _mm512_storeu_si512((__m512i*)dst_y, Permutex2varEpi8(y0, zmm_idx, y1));
+    src_y += 64;
+    dst_y += 64;
+    width -= 64;
+  }
+  if (width >= 32) {
+    __m512i y0 =
+        _mm512_srli_epi16(_mm512_loadu_si512((const __m512i*)src_y), 8);
+    _mm256_storeu_si256((__m256i*)dst_y, _mm512_cvtepi16_epi8(y0));
+    src_y += 32;
+    dst_y += 32;
+    width -= 32;
+  }
+  if (width > 0) {
+    __mmask32 k = (__mmask32)((1u << width) - 1u);
+    __m512i y0 = _mm512_srli_epi16(_mm512_maskz_loadu_epi16(k, src_y), 8);
+    _mm256_mask_storeu_epi8(dst_y, k, _mm512_cvtepi16_epi8(y0));
+  }
+  _mm256_zeroupper();
+}
+#endif  // HAS_CONVERT16TO8MSBROW_AVX512VBMI
+
 #ifdef HAS_COPYROW_AVX512BW
 LIBYUV_TARGET_AVX512BW
 void CopyRow_AVX512BW(const uint8_t* src, uint8_t* dst, int width) {
@@ -12242,6 +12326,52 @@ void Convert16To8Row_AVX2(const uint16_t* src_y,
   _mm256_zeroupper();
 }
 #endif  // HAS_CONVERT16TO8ROW_AVX2
+
+#ifdef HAS_CONVERT16TO8MSBROW_SSE2
+void Convert16To8MSBRow_SSE2(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  do {
+    __m128i y0 = _mm_srli_epi16(_mm_loadu_si128((const __m128i*)src_y), 8);
+    __m128i y1 =
+        _mm_srli_epi16(_mm_loadu_si128((const __m128i*)(src_y + 8)), 8);
+    _mm_storeu_si128((__m128i*)dst_y, _mm_packus_epi16(y0, y1));
+    src_y += 16;
+    dst_y += 16;
+    width -= 16;
+  } while (width > 0);
+}
+#endif  // HAS_CONVERT16TO8MSBROW_SSE2
+
+#ifdef HAS_CONVERT16TO8MSBROW_AVX2
+LIBYUV_TARGET_AVX2
+void Convert16To8MSBRow_AVX2(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  while (width >= 64) {
+    __m256i y0 =
+        _mm256_srli_epi16(_mm256_loadu_si256((const __m256i*)src_y), 8);
+    __m256i y1 =
+        _mm256_srli_epi16(_mm256_loadu_si256((const __m256i*)(src_y + 16)), 8);
+    __m256i y2 =
+        _mm256_srli_epi16(_mm256_loadu_si256((const __m256i*)(src_y + 32)), 8);
+    __m256i y3 =
+        _mm256_srli_epi16(_mm256_loadu_si256((const __m256i*)(src_y + 48)), 8);
+    __m256i out0 = _mm256_permute4x64_epi64(_mm256_packus_epi16(y0, y1), 0xd8);
+    __m256i out1 = _mm256_permute4x64_epi64(_mm256_packus_epi16(y2, y3), 0xd8);
+    _mm256_storeu_si256((__m256i*)dst_y, out0);
+    _mm256_storeu_si256((__m256i*)(dst_y + 32), out1);
+    src_y += 64;
+    dst_y += 64;
+    width -= 64;
+  }
+  if (width > 0) {
+    __m256i y0 =
+        _mm256_srli_epi16(_mm256_loadu_si256((const __m256i*)src_y), 8);
+    __m256i y1 =
+        _mm256_srli_epi16(_mm256_loadu_si256((const __m256i*)(src_y + 16)), 8);
+    __m256i out = _mm256_permute4x64_epi64(_mm256_packus_epi16(y0, y1), 0xd8);
+    _mm256_storeu_si256((__m256i*)dst_y, out);
+  }
+  _mm256_zeroupper();
+}
+#endif  // HAS_CONVERT16TO8MSBROW_AVX2
 
 #ifdef HAS_HALFROW_16TO8_AVX2
 LIBYUV_TARGET_AVX2

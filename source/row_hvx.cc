@@ -1601,6 +1601,23 @@ void Convert16To8Row_HVX(const uint16_t* src_y,
   }
 }
 
+void Convert16To8MSBRow_HVX(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  while (width > 0) {
+    int w = width >= 128 ? 128 : width;
+    int src_bytes = w * 2;
+    HVX_Vector s0 =
+        vloadu_partial_zero(src_y, src_bytes > 128 ? 128 : src_bytes);
+    HVX_Vector s1 =
+        src_bytes > 128
+            ? vloadu_partial_zero((const uint8_t*)src_y + 128, src_bytes - 128)
+            : Q6_V_vzero();
+    vstoreu_partial(dst_y, Q6_Vb_vpacko_VhVh(s1, s0), w);
+    src_y += 128;
+    dst_y += 128;
+    width -= 128;
+  }
+}
+
 void Convert8To16Row_HVX(const uint8_t* src_y,
                          uint16_t* dst_y,
                          int bits,

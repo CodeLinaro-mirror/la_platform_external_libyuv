@@ -4384,6 +4384,38 @@ TEST_F(LibYUVPlanarTest, Convert16To8Plane) {
   free_aligned_buffer_page_end(dst_pixels_y_c);
 }
 
+TEST_F(LibYUVPlanarTest, Convert16To8Plane_MSB) {
+  const int widths[2] = {benchmark_width_, benchmark_width_ + 1};
+  for (int wi = 0; wi < 2; ++wi) {
+    const int kWidth = widths[wi];
+    const int kPixels = kWidth * benchmark_height_;
+    align_buffer_page_end(src_pixels_y, kPixels * 2);
+    align_buffer_page_end(dst_pixels_y_opt, kPixels);
+    align_buffer_page_end(dst_pixels_y_c, kPixels);
+
+    MemRandomize(src_pixels_y, kPixels * 2);
+    memset(dst_pixels_y_opt, 0, kPixels);
+    memset(dst_pixels_y_c, 1, kPixels);
+
+    MaskCpuFlags(disable_cpu_flags_);
+    Convert16To8Plane(reinterpret_cast<const uint16_t*>(src_pixels_y), kWidth,
+                      dst_pixels_y_c, kWidth, 256, kWidth, benchmark_height_);
+    MaskCpuFlags(benchmark_cpu_info_);
+
+    for (int i = 0; i < benchmark_iterations_; ++i) {
+      Convert16To8Plane(reinterpret_cast<const uint16_t*>(src_pixels_y), kWidth,
+                        dst_pixels_y_opt, kWidth, 256, kWidth,
+                        benchmark_height_);
+    }
+
+    ASSERT_EQ(0, memcmp(dst_pixels_y_opt, dst_pixels_y_c, kPixels));
+
+    free_aligned_buffer_page_end(src_pixels_y);
+    free_aligned_buffer_page_end(dst_pixels_y_opt);
+    free_aligned_buffer_page_end(dst_pixels_y_c);
+  }
+}
+
 TEST_F(LibYUVPlanarTest, Convert8To8Plane) {
   const int kPixels = benchmark_width_ * benchmark_height_;
   align_buffer_page_end(src_pixels_y, kPixels);

@@ -4727,6 +4727,26 @@ void Convert16To8Row_LSX(const uint16_t* src_y,
 }
 #endif  // HAS_CONVERT16TO8ROW_LSX
 
+#ifdef HAS_CONVERT16TO8MSBROW_LSX
+void Convert16To8MSBRow_LSX(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  asm volatile(
+      "1:                                              \n"
+      "vld              $vr0, %[src], 0                \n"
+      "vld              $vr1, %[src], 16               \n"
+      "vpickod.b        $vr2, $vr1, $vr0               \n"
+      "vst              $vr2, %[dst], 0                \n"
+      "addi.d           %[src], %[src], 32             \n"
+      "addi.d           %[dst], %[dst], 16             \n"
+      "addi.d           %[cnt], %[cnt], -16            \n"
+      "bnez             %[cnt], 1b                     \n"
+      : [src] "+r"(src_y),  // %[src]
+        [dst] "+r"(dst_y),  // %[dst]
+        [cnt] "+r"(width)   // %[cnt]
+      :
+      : "memory", "$vr0", "$vr1", "$vr2");
+}
+#endif  // HAS_CONVERT16TO8MSBROW_LSX
+
 #ifdef HAS_CONVERT8TO16ROW_LSX
 void Convert8To16Row_LSX(const uint8_t* src_y,
                          uint16_t* dst_y,
@@ -11392,6 +11412,27 @@ void Convert16To8Row_LASX(const uint16_t* src_y,
       : "memory", "$xr0", "$xr1", "$xr2");
 }
 #endif  // HAS_CONVERT16TO8ROW_LASX
+
+#ifdef HAS_CONVERT16TO8MSBROW_LASX
+void Convert16To8MSBRow_LASX(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  asm volatile(
+      "1:                                              \n"
+      "xvld             $xr0, %[src], 0                \n"
+      "xvld             $xr1, %[src], 32               \n"
+      "xvpickod.b       $xr2, $xr1, $xr0               \n"
+      "xvpermi.d        $xr2, $xr2, 0xd8               \n"
+      "xvst             $xr2, %[dst], 0                \n"
+      "addi.d           %[src], %[src], 64             \n"
+      "addi.d           %[dst], %[dst], 32             \n"
+      "addi.d           %[cnt], %[cnt], -32            \n"
+      "bnez             %[cnt], 1b                     \n"
+      : [src] "+r"(src_y),  // %[src]
+        [dst] "+r"(dst_y),  // %[dst]
+        [cnt] "+r"(width)   // %[cnt]
+      :
+      : "memory", "$xr0", "$xr1", "$xr2");
+}
+#endif  // HAS_CONVERT16TO8MSBROW_LASX
 
 #ifdef HAS_CONVERT8TO16ROW_LASX
 void Convert8To16Row_LASX(const uint8_t* src_y,

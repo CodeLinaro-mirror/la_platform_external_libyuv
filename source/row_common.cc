@@ -3135,6 +3135,13 @@ void Convert16To8Row_C(const uint16_t* src_y,
   }
 }
 
+void Convert16To8MSBRow_C(const uint16_t* src_y, uint8_t* dst_y, int width) {
+  int x;
+  for (x = 0; x < width; ++x) {
+    dst_y[x] = STATIC_CAST(uint8_t, src_y[x] >> 8);
+  }
+}
+
 // Convert 8 bit values to 10, 12 or 16 bits.
 void Convert8To16Row_C(const uint8_t* src_y,
                        uint16_t* dst_y,

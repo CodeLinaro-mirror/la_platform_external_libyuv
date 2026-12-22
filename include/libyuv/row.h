@@ -175,6 +175,7 @@ extern "C" {
 #define HAS_ARGBTOAR64ROW_SSSE3
 #define HAS_ARGBUNATTENUATEROW_SSE2
 #define HAS_CONVERT16TO8ROW_SSSE3
+#define HAS_CONVERT16TO8MSBROW_SSE2
 #define HAS_CONVERT8TO16ROW_SSE2
 #define HAS_HALFMERGEUVROW_SSSE3
 #define HAS_HALFBOXROW_SSSE3
@@ -277,6 +278,7 @@ extern "C" {
 #define HAS_BYTETOFLOATROW_AVX2
 #define HAS_COMPUTECUMULATIVESUMROW_AVX2
 #define HAS_CONVERT16TO8ROW_AVX2
+#define HAS_CONVERT16TO8MSBROW_AVX2
 #define HAS_CONVERT8TO16ROW_AVX2
 #define HAS_CONVERT8TO8ROW_AVX2
 #define HAS_COPYROW_16_AVX2
@@ -383,6 +385,7 @@ extern "C" {
 #define HAS_ARGBSETROW_SSE2
 #define HAS_ARGBSHUFFLEROW_SSSE3
 #define HAS_BLENDPLANEROW_SSSE3
+#define HAS_CONVERT16TO8MSBROW_SSE2
 #define HAS_HALFBOXROW_SSSE3
 #define HAS_HALFBOXUVROW_SSSE3
 #define HAS_HALFWIDTHROW_SSSE3
@@ -471,6 +474,7 @@ extern "C" {
 #define HAS_ARGBUNATTENUATEROW_AVX2
 #define HAS_COMPUTECUMULATIVESUMROW_AVX2
 #define HAS_CONVERT16TO8ROW_AVX2
+#define HAS_CONVERT16TO8MSBROW_AVX2
 #define HAS_COPYROW_AVX
 #define HAS_CUMULATIVESUMTOAVERAGEROW_AVX2
 #define HAS_DETILETOYUY2_AVX2
@@ -682,6 +686,8 @@ extern "C" {
 #define HAS_ARGBTOUVMATRIXROW_AVX512BW
 #define HAS_ARGBTOYMATRIXROW_AVX512BW
 #define HAS_CONVERT16TO8ROW_AVX512BW
+#define HAS_CONVERT16TO8MSBROW_AVX512BW
+#define HAS_CONVERT16TO8MSBROW_AVX512VBMI
 #define HAS_CONVERT8TO16ROW_AVX512BW
 #define HAS_COPYROW_AVX512BW
 #define HAS_HALFROW_AVX512BW
@@ -720,6 +726,8 @@ extern "C" {
 #define HAS_ARGBTORGB24ROW_AVX512BW
 #define HAS_ARGBTORAWROW_AVX512BW
 #define HAS_CONVERT16TO8ROW_AVX512BW
+#define HAS_CONVERT16TO8MSBROW_AVX512BW
+#define HAS_CONVERT16TO8MSBROW_AVX512VBMI
 #define HAS_CONVERT8TO16ROW_AVX512BW
 #define HAS_HALFROW_AVX512BW
 #define HAS_HALFROW_16_AVX512BW
@@ -902,6 +910,7 @@ extern "C" {
 #define HAS_AYUVTOYROW_NEON
 #define HAS_BYTETOFLOATROW_NEON
 #define HAS_CONVERT16TO8ROW_NEON
+#define HAS_CONVERT16TO8MSBROW_NEON
 #define HAS_CONVERT8TO16ROW_NEON
 #define HAS_CONVERT8TO8ROW_NEON
 #define HAS_COPYROW_16_NEON
@@ -1158,6 +1167,7 @@ extern "C" {
 #define HAS_AYUVTOUVROW_SME
 #define HAS_AYUVTOVUROW_SME
 #define HAS_CONVERT16TO8ROW_SME
+#define HAS_CONVERT16TO8MSBROW_SME
 #define HAS_CONVERT8TO16ROW_SME
 #define HAS_CONVERT8TO8ROW_SME
 #define HAS_COPYROW_16_SME
@@ -1300,6 +1310,7 @@ extern "C" {
 #define HAS_BLENDPLANEROW_LSX
 #define HAS_BYTETOFLOATROW_LSX
 #define HAS_CONVERT16TO8ROW_LSX
+#define HAS_CONVERT16TO8MSBROW_LSX
 #define HAS_CONVERT8TO16ROW_LSX
 #define HAS_CONVERT8TO8ROW_LSX
 #define HAS_COPYROW_16_LSX
@@ -1478,6 +1489,7 @@ extern "C" {
 #define HAS_BLENDPLANEROW_LASX
 #define HAS_BYTETOFLOATROW_LASX
 #define HAS_CONVERT16TO8ROW_LASX
+#define HAS_CONVERT16TO8MSBROW_LASX
 #define HAS_CONVERT8TO16ROW_LASX
 #define HAS_CONVERT8TO8ROW_LASX
 #define HAS_COPYROW_16_LASX
@@ -1613,6 +1625,7 @@ extern "C" {
 #define HAS_ARGBTOUVMATRIXROW_RVV
 #define HAS_ARGBTOYMATRIXROW_RVV
 #define HAS_CONVERT16TO8ROW_RVV
+#define HAS_CONVERT16TO8MSBROW_RVV
 #define HAS_CONVERT8TO16ROW_RVV
 #define HAS_COPYROW_RVV
 #define HAS_COMPUTECUMULATIVESUMROW_RVV
@@ -1844,6 +1857,7 @@ extern "C" {
 #define HAS_BYTETOFLOATROW_WASMSIMD
 #define HAS_COMPUTECUMULATIVESUMROW_WASMSIMD
 #define HAS_CONVERT16TO8ROW_WASMSIMD
+#define HAS_CONVERT16TO8MSBROW_WASMSIMD
 #define HAS_CONVERT8TO16ROW_WASMSIMD
 #define HAS_CONVERT8TO8ROW_WASMSIMD
 #define HAS_COPYROW_16_WASMSIMD
@@ -2023,6 +2037,7 @@ extern "C" {
 #define HAS_ARGBUNATTENUATEROW_HVX
 #define HAS_BLENDPLANEROW_HVX
 #define HAS_CONVERT16TO8ROW_HVX
+#define HAS_CONVERT16TO8MSBROW_HVX
 #define HAS_CONVERT8TO16ROW_HVX
 #define HAS_CONVERT8TO8ROW_HVX
 #define HAS_COPYROW_16_HVX
@@ -6201,6 +6216,36 @@ void Convert16To8Row_Any_LASX(const uint16_t* src_ptr,
                               uint8_t* dst_ptr,
                               int scale,
                               int width);
+
+void Convert16To8MSBRow_C(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_SSE2(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_AVX2(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_AVX512BW(const uint16_t* src_y,
+                                 uint8_t* dst_y,
+                                 int width);
+void Convert16To8MSBRow_AVX512VBMI(const uint16_t* src_y,
+                                   uint8_t* dst_y,
+                                   int width);
+void Convert16To8MSBRow_Any_SSE2(const uint16_t* src_ptr,
+                                 uint8_t* dst_ptr,
+                                 int width);
+void Convert16To8MSBRow_Any_AVX2(const uint16_t* src_ptr,
+                                 uint8_t* dst_ptr,
+                                 int width);
+void Convert16To8MSBRow_NEON(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_Any_NEON(const uint16_t* src_ptr,
+                                 uint8_t* dst_ptr,
+                                 int width);
+void Convert16To8MSBRow_SME(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_RVV(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_LSX(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_Any_LSX(const uint16_t* src_ptr,
+                                uint8_t* dst_ptr,
+                                int width);
+void Convert16To8MSBRow_LASX(const uint16_t* src_y, uint8_t* dst_y, int width);
+void Convert16To8MSBRow_Any_LASX(const uint16_t* src_ptr,
+                                 uint8_t* dst_ptr,
+                                 int width);
 
 void HalfRow_C(const uint8_t* src_uv,
                ptrdiff_t src_uv_stride,
@@ -11875,6 +11920,12 @@ void Convert16To8Row_Any_WASMSIMD(const uint16_t* src_y,
                                   uint8_t* dst_y,
                                   int scale,
                                   int width);
+void Convert16To8MSBRow_WASMSIMD(const uint16_t* src_y,
+                                 uint8_t* dst_y,
+                                 int width);
+void Convert16To8MSBRow_Any_WASMSIMD(const uint16_t* src_y,
+                                     uint8_t* dst_y,
+                                     int width);
 void Convert8To8Row_WASMSIMD(const uint8_t* src_y,
                              uint8_t* dst_y,
                              int scale,
@@ -12862,6 +12913,7 @@ void Convert16To8Row_HVX(const uint16_t* src_y,
                          uint8_t* dst_y,
                          int scale,
                          int width);
+void Convert16To8MSBRow_HVX(const uint16_t* src_y, uint8_t* dst_y, int width);
 void Convert8To16Row_HVX(const uint8_t* src_y,
                          uint16_t* dst_y,
                          int bits,

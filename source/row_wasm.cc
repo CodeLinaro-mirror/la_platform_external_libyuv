@@ -1195,6 +1195,23 @@ void Convert16To8Row_WASMSIMD(const uint16_t* src_y,
 }
 #endif  // HAS_CONVERT16TO8ROW_WASMSIMD
 
+#ifdef HAS_CONVERT16TO8MSBROW_WASMSIMD
+void Convert16To8MSBRow_WASMSIMD(const uint16_t* src_y,
+                                 uint8_t* dst_y,
+                                 int width) {
+  do {
+    asm("" : "+r"(src_y));
+    v128_t y0 = wasm_v128_load(src_y);
+    v128_t y1 = wasm_v128_load(src_y + 8);
+    wasm_v128_store(dst_y, wasm_i8x16_shuffle(y0, y1, 1, 3, 5, 7, 9, 11, 13, 15,
+                                              17, 19, 21, 23, 25, 27, 29, 31));
+    src_y += 16;
+    dst_y += 16;
+    width -= 16;
+  } while (width > 0);
+}
+#endif  // HAS_CONVERT16TO8MSBROW_WASMSIMD
+
 #ifdef HAS_HALFMERGEUVROW_WASMSIMD
 void HalfMergeUVRow_WASMSIMD(const uint8_t* src_u,
                              int src_stride_u,

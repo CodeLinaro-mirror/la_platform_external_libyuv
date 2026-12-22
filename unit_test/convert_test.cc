@@ -901,7 +901,73 @@ TESTBPTOP(NV16, 2, 1, I420, 2, 2)
 TESTBPTOP(NV24, 1, 1, I420, 2, 2)
 TESTBPTOBP(MM21, uint8_t, 1, 2, 2, NV12, uint8_t, 1, 2, 2, 8, 16, 32)
 TESTBPTOBP(MT2T, uint8_t, 10 / 8, 2, 2, P010, uint16_t, 2, 2, 2, 10, 16, 32)
-TESTBPTOBP(P010, uint16_t, 2, 2, 2, NV12, uint8_t, 1, 2, 2, 8, 1, 1)
+TESTBPTOBP(P010, uint16_t, 2, 2, 2, NV12, uint8_t, 1, 2, 2, 10, 1, 1)
+
+// Compare direct P010ToNV12 against 2-step P010ToI010 + I010ToNV12.
+TEST_F(LibYUVConvertTest, P010ToNV12_Transitive) {
+  const int widths[2] = {benchmark_width_, benchmark_width_ | 1};
+  const int heights[2] = {benchmark_height_, -benchmark_height_};
+  for (int ti = 0; ti < 2; ++ti) {
+    const int kWidth = widths[ti];
+    const int kHeight = heights[ti];
+    const int kAbsHeight = kHeight < 0 ? -kHeight : kHeight;
+    const int kHalfWidth = (kWidth + 1) >> 1;
+    const int kHalfHeight = (kAbsHeight + 1) >> 1;
+    const int kYSize = kWidth * kAbsHeight;
+    const int kUVSize = kHalfWidth * kHalfHeight;
+
+    align_buffer_page_end(src_y, kYSize * 2);
+    align_buffer_page_end(src_uv, kUVSize * 2 * 2);
+    align_buffer_page_end(mid_y, kYSize * 2);
+    align_buffer_page_end(mid_u, kUVSize * 2);
+    align_buffer_page_end(mid_v, kUVSize * 2);
+    align_buffer_page_end(dst_y_2step, kYSize);
+    align_buffer_page_end(dst_uv_2step, kUVSize * 2);
+    align_buffer_page_end(dst_y_direct, kYSize);
+    align_buffer_page_end(dst_uv_direct, kUVSize * 2);
+
+    uint16_t* src_y16 = reinterpret_cast<uint16_t*>(src_y);
+    uint16_t* src_uv16 = reinterpret_cast<uint16_t*>(src_uv);
+    for (int i = 0; i < kYSize; ++i) {
+      src_y16[i] = static_cast<uint16_t>((fastrand() & 0x3ffu) << 6);
+    }
+    for (int i = 0; i < kUVSize * 2; ++i) {
+      src_uv16[i] = static_cast<uint16_t>((fastrand() & 0x3ffu) << 6);
+    }
+    memset(dst_y_2step, 1, kYSize);
+    memset(dst_uv_2step, 2, kUVSize * 2);
+    memset(dst_y_direct, 101, kYSize);
+    memset(dst_uv_direct, 102, kUVSize * 2);
+
+    uint16_t* mid_y16 = reinterpret_cast<uint16_t*>(mid_y);
+    uint16_t* mid_u16 = reinterpret_cast<uint16_t*>(mid_u);
+    uint16_t* mid_v16 = reinterpret_cast<uint16_t*>(mid_v);
+
+    MaskCpuFlags(benchmark_cpu_info_);
+    ASSERT_EQ(0, P010ToI010(src_y16, kWidth, src_uv16, kHalfWidth * 2, mid_y16,
+                            kWidth, mid_u16, kHalfWidth, mid_v16, kHalfWidth,
+                            kWidth, kAbsHeight));
+    ASSERT_EQ(0, I010ToNV12(mid_y16, kWidth, mid_u16, kHalfWidth, mid_v16,
+                            kHalfWidth, dst_y_2step, kWidth, dst_uv_2step,
+                            kHalfWidth * 2, kWidth, kHeight));
+    ASSERT_EQ(
+        0, P010ToNV12(src_y16, kWidth, src_uv16, kHalfWidth * 2, dst_y_direct,
+                      kWidth, dst_uv_direct, kHalfWidth * 2, kWidth, kHeight));
+
+    ASSERT_EQ(0, memcmp(dst_y_2step, dst_y_direct, kYSize));
+    ASSERT_EQ(0, memcmp(dst_uv_2step, dst_uv_direct, kUVSize * 2));
+
+    free_aligned_buffer_page_end(src_y);
+    free_aligned_buffer_page_end(src_uv);
+    free_aligned_buffer_page_end(mid_y);
+    free_aligned_buffer_page_end(mid_u);
+    free_aligned_buffer_page_end(mid_v);
+    free_aligned_buffer_page_end(dst_y_2step);
+    free_aligned_buffer_page_end(dst_uv_2step);
+    free_aligned_buffer_page_end(dst_y_direct);
+    free_aligned_buffer_page_end(dst_uv_direct);
+  }
+}
 
 #define TESTATOPLANARI(FMT_A, BPP_A, YALIGN, FMT_PLANAR, SUBSAMP_X, SUBSAMP_Y, \
                        W1280, N, NEG, OFF)                                     \
