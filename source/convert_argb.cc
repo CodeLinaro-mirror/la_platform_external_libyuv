@@ -4621,9 +4621,11 @@ static const uvec8 kShuffleMaskABGRToARGB = {
 static const uvec8 kShuffleMaskRGBAToARGB = {
     1u, 2u, 3u, 0u, 5u, 6u, 7u, 4u, 9u, 10u, 11u, 8u, 13u, 14u, 15u, 12u};
 
+#ifndef LIBYUV_DISABLE_AR64
 // Shuffle table for converting AR64 to AB64.
 static const uvec8 kShuffleMaskAR64ToAB64 = {
     4u, 5u, 2u, 3u, 0u, 1u, 6u, 7u, 12u, 13u, 10u, 11u, 8u, 9u, 14u, 15u};
+#endif  // LIBYUV_DISABLE_AR64
 
 // Convert BGRA to ARGB.
 LIBYUV_API
@@ -4685,6 +4687,7 @@ int RGBAToARGB(const uint8_t* src_rgba,
                      (const uint8_t*)&kShuffleMaskRGBAToARGB, width, height);
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 // Convert AR64 To AB64.
 LIBYUV_API
 int AR64ToAB64(const uint16_t* src_ar64,
@@ -4696,6 +4699,7 @@ int AR64ToAB64(const uint16_t* src_ar64,
   return AR64Shuffle(src_ar64, src_stride_ar64, dst_ab64, dst_stride_ab64,
                      (const uint8_t*)&kShuffleMaskAR64ToAB64, width, height);
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 // Convert RGB24 to ARGB.
 LIBYUV_API
@@ -5132,6 +5136,7 @@ int RGB565ToARGB(const uint8_t* src_rgb565,
   return 0;
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 // Convert ARGB1555 to ARGB.
 LIBYUV_API
 int ARGB1555ToARGB(const uint8_t* src_argb1555,
@@ -5328,6 +5333,8 @@ int ARGB4444ToARGB(const uint8_t* src_argb4444,
   }
   return 0;
 }
+
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 // Convert AR30 to ARGB.
 LIBYUV_API
@@ -5602,6 +5609,7 @@ int AR30ToAB30(const uint8_t* src_ar30,
   return 0;
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 // Convert AR64 to ARGB.
 LIBYUV_API
 int AR64ToARGB(const uint16_t* src_ar64,
@@ -5791,6 +5799,7 @@ int AB64ToARGB(const uint16_t* src_ab64,
   }
   return 0;
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 // Convert NV12 to ARGB with matrix.
 LIBYUV_API
@@ -7742,6 +7751,7 @@ int I422ToRAW(const uint8_t* src_y,
                            width, height);
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 // Convert I420 to ARGB1555.
 LIBYUV_API
 int I420ToARGB1555(const uint8_t* src_y,
@@ -7971,6 +7981,7 @@ int I420ToARGB4444(const uint8_t* src_y,
   }
   return 0;
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 // Convert I420 to RGB565 with specified color matrix.
 LIBYUV_API

@@ -26,9 +26,8 @@
 #undef ENABLE_FULL_TESTS
 #endif
 
-#if !defined(DISABLE_SLOW_TESTS) || defined(__x86_64__) || defined(__i386__)
-// SLOW TESTS are those that are unoptimized C code.
-// FULL TESTS are optimized but test many variations of the same code.
+#ifndef DISABLE_SLOW_TESTS
+// FULL TESTS test many variations of the same code.
 #define ENABLE_FULL_TESTS
 #endif
 
@@ -1077,101 +1076,61 @@ static int P410TestFilter(int src_width,
 #define DX(x, nom, denom) static_cast<int>(((Abs(x) / nom + 1) / 2) * nom * 2)
 #define SX(x, nom, denom) static_cast<int>(((x / nom + 1) / 2) * denom * 2)
 
-#define TEST_FACTOR1(DISABLED_, name, filter, nom, denom, max_diff)           \
-  TEST_F(LibYUVScaleTest, I420ScaleDownBy##name##_##filter) {                 \
-    int diff = I420TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, I444ScaleDownBy##name##_##filter) {                 \
-    int diff = I444TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, DISABLED_##I420ScaleDownBy##name##_##filter##_12) { \
-    int diff = I420TestFilter_12(                                             \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, DISABLED_##I444ScaleDownBy##name##_##filter##_12) { \
-    int diff = I444TestFilter_12(                                             \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, NV12ScaleDownBy##name##_##filter) {                 \
-    int diff = NV12TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, NV16ScaleDownBy##name##_##filter) {                 \
-    int diff = NV16TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, NV24ScaleDownBy##name##_##filter) {                 \
-    int diff = NV24TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, P010ScaleDownBy##name##_##filter) {                 \
-    int diff = P010TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, P210ScaleDownBy##name##_##filter) {                 \
-    int diff = P210TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
-  }                                                                           \
-  TEST_F(LibYUVScaleTest, P410ScaleDownBy##name##_##filter) {                 \
-    int diff = P410TestFilter(                                                \
-        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom),  \
-        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom),  \
-        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,           \
-        benchmark_cpu_info_);                                                 \
-    ASSERT_LE(diff, max_diff);                                                \
+#define TEST_FACTOR1(DISABLED_, name, filter, nom, denom, max_diff)          \
+  TEST_F(LibYUVScaleTest, I420ScaleDownBy##name##_##filter) {                \
+    int diff = I420TestFilter(                                               \
+        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom), \
+        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom), \
+        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,          \
+        benchmark_cpu_info_);                                                \
+    ASSERT_LE(diff, max_diff);                                               \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, I444ScaleDownBy##name##_##filter) {                \
+    int diff = I444TestFilter(                                               \
+        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom), \
+        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom), \
+        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,          \
+        benchmark_cpu_info_);                                                \
+    ASSERT_LE(diff, max_diff);                                               \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, NV12ScaleDownBy##name##_##filter) {                \
+    int diff = NV12TestFilter(                                               \
+        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom), \
+        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom), \
+        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,          \
+        benchmark_cpu_info_);                                                \
+    ASSERT_LE(diff, max_diff);                                               \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, P010ScaleDownBy##name##_##filter) {                \
+    int diff = P010TestFilter(                                               \
+        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom), \
+        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom), \
+        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,          \
+        benchmark_cpu_info_);                                                \
+    ASSERT_LE(diff, max_diff);                                               \
   }
 
-// Test a scale factor with all 4 filters.  Expect exact for SIMD vs C except
+// Test a scale factor with None, Bilinear, and Box (plus Linear when
+// ENABLE_LINEAR_TESTS is defined).  Expect exact for SIMD vs C except
 // ScaleRowDown34 and ScaleRowDown38 Linear/Bilinear/Box.
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_FACTOR_LINEAR(DISABLED_, name, nom, denom, boxdiff) \
+  TEST_FACTOR1(DISABLED_, name, Linear, nom, denom, boxdiff)
+#else
+#define TEST_FACTOR_LINEAR(DISABLED_, name, nom, denom, boxdiff)
+#endif
+
 #ifndef DISABLE_SLOW_TESTS
 #define TEST_FACTOR(name, nom, denom, boxdiff)        \
   TEST_FACTOR1(, name, None, nom, denom, 0)           \
-  TEST_FACTOR1(, name, Linear, nom, denom, boxdiff)   \
+  TEST_FACTOR_LINEAR(, name, nom, denom, boxdiff)     \
   TEST_FACTOR1(, name, Bilinear, nom, denom, boxdiff) \
   TEST_FACTOR1(, name, Box, nom, denom, boxdiff)
 #else
 #if defined(ENABLE_FULL_TESTS)
 #define TEST_FACTOR(name, nom, denom, boxdiff)                 \
   TEST_FACTOR1(DISABLED_, name, None, nom, denom, 0)           \
-  TEST_FACTOR1(DISABLED_, name, Linear, nom, denom, boxdiff)   \
+  TEST_FACTOR_LINEAR(DISABLED_, name, nom, denom, boxdiff)     \
   TEST_FACTOR1(DISABLED_, name, Bilinear, nom, denom, boxdiff) \
   TEST_FACTOR1(DISABLED_, name, Box, nom, denom, boxdiff)
 #else
@@ -1183,208 +1142,222 @@ static int P410TestFilter(int src_width,
 
 TEST_FACTOR(2, 1, 2, 0)
 TEST_FACTOR(4, 1, 4, 0)
-#ifndef DISABLE_SLOW_TESTS
-TEST_FACTOR(8, 1, 8, 0)
-#endif
 TEST_FACTOR(3by4, 3, 4, 1)
 TEST_FACTOR(3by8, 3, 8, 1)
 TEST_FACTOR(3, 1, 3, 0)
+
+// Targeted smoke tests for kFilterLinear (without multiplying every factor
+// and resolution) and for 12-bit / NV16 / NV24 / P210 / P410 wrappers that
+// share ScalePlane / UVScale kernels with I420 / I444 / NV12 / P010.
+#if !defined(ENABLE_LINEAR_TESTS) && !defined(DISABLE_SLOW_TESTS)
+TEST_FACTOR1(, 2, Linear, 1, 2, 0)
+#endif
+
+#define TEST_FACTOR_MIRROR(fmt, filter, nom, denom)                          \
+  TEST_F(LibYUVScaleTest, fmt##ScaleDownBy##denom##_##filter) {              \
+    int diff = fmt##TestFilter(                                              \
+        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom), \
+        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom), \
+        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,          \
+        benchmark_cpu_info_);                                                \
+    ASSERT_EQ(0, diff);                                                      \
+  }
+
+#define TEST_FACTOR_MIRROR_12(fmt, filter, nom, denom)                       \
+  TEST_F(LibYUVScaleTest, fmt##ScaleDownBy##denom##_##filter##_12) {         \
+    int diff = fmt##TestFilter_12(                                           \
+        SX(benchmark_width_, nom, denom), SX(benchmark_height_, nom, denom), \
+        DX(benchmark_width_, nom, denom), DX(benchmark_height_, nom, denom), \
+        kFilter##filter, benchmark_iterations_, disable_cpu_flags_,          \
+        benchmark_cpu_info_);                                                \
+    ASSERT_EQ(0, diff);                                                      \
+  }
+
+TEST_FACTOR_MIRROR_12(I420, Bilinear, 1, 2)
+TEST_FACTOR_MIRROR_12(I420, Box, 1, 2)
+TEST_FACTOR_MIRROR_12(I420, Box, 1, 4)
+TEST_FACTOR_MIRROR_12(I444, Bilinear, 1, 2)
+TEST_FACTOR_MIRROR_12(I444, Box, 1, 2)
+TEST_FACTOR_MIRROR_12(I444, Box, 1, 4)
+TEST_FACTOR_MIRROR(NV16, Bilinear, 1, 2)
+TEST_FACTOR_MIRROR(NV16, Box, 1, 2)
+TEST_FACTOR_MIRROR(NV24, Bilinear, 1, 2)
+TEST_FACTOR_MIRROR(NV24, Box, 1, 2)
+TEST_FACTOR_MIRROR(P210, Bilinear, 1, 2)
+TEST_FACTOR_MIRROR(P210, Box, 1, 2)
+TEST_FACTOR_MIRROR(P410, Bilinear, 1, 2)
+TEST_FACTOR_MIRROR(P410, Box, 1, 2)
+#undef TEST_FACTOR_MIRROR
+#undef TEST_FACTOR_MIRROR_12
+
+// Scale down by 8 from benchmark_width_ x benchmark_height_ (rounded down to
+// a multiple of 16) rather than scaling up the source by 8x (59 MP at 720p).
+#define SX8(x) ((x) < 0 ? -(((-x) / 16) * 16) : ((x) / 16) * 16)
+#define DX8(x) ((Abs(x) / 16) * 2)
+#define TEST_DOWN8_1(filter)                                                 \
+  TEST_F(LibYUVScaleTest, I420ScaleDownBy8_##filter) {                       \
+    int diff = I420TestFilter(SX8(benchmark_width_), SX8(benchmark_height_), \
+                              DX8(benchmark_width_), DX8(benchmark_height_), \
+                              kFilter##filter, benchmark_iterations_,        \
+                              disable_cpu_flags_, benchmark_cpu_info_);      \
+    ASSERT_EQ(0, diff);                                                      \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, I444ScaleDownBy8_##filter) {                       \
+    int diff = I444TestFilter(SX8(benchmark_width_), SX8(benchmark_height_), \
+                              DX8(benchmark_width_), DX8(benchmark_height_), \
+                              kFilter##filter, benchmark_iterations_,        \
+                              disable_cpu_flags_, benchmark_cpu_info_);      \
+    ASSERT_EQ(0, diff);                                                      \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, NV12ScaleDownBy8_##filter) {                       \
+    int diff = NV12TestFilter(SX8(benchmark_width_), SX8(benchmark_height_), \
+                              DX8(benchmark_width_), DX8(benchmark_height_), \
+                              kFilter##filter, benchmark_iterations_,        \
+                              disable_cpu_flags_, benchmark_cpu_info_);      \
+    ASSERT_EQ(0, diff);                                                      \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, P010ScaleDownBy8_##filter) {                       \
+    int diff = P010TestFilter(SX8(benchmark_width_), SX8(benchmark_height_), \
+                              DX8(benchmark_width_), DX8(benchmark_height_), \
+                              kFilter##filter, benchmark_iterations_,        \
+                              disable_cpu_flags_, benchmark_cpu_info_);      \
+    ASSERT_EQ(0, diff);                                                      \
+  }
+#ifndef DISABLE_SLOW_TESTS
+TEST_DOWN8_1(None)
+TEST_DOWN8_1(Bilinear)
+TEST_DOWN8_1(Box)
+#endif
+#undef TEST_DOWN8_1
+#undef SX8
+#undef DX8
+#undef TEST_FACTOR_LINEAR
 #undef TEST_FACTOR1
 #undef TEST_FACTOR
 #undef SX
 #undef DX
 
-#define TEST_SCALETO1(DISABLED_, name, width, height, filter, max_diff,        \
-                      max_diff16)                                              \
-  TEST_F(LibYUVScaleTest, I420##name##To##width##x##height##_##filter) {       \
-    int diff = I420TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, I444##name##To##width##x##height##_##filter) {       \
-    int diff = I444TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I420##name##To##width##x##height##_##filter##_12) {        \
-    int diff = I420TestFilter_12(                                              \
-        benchmark_width_, benchmark_height_, width, height, kFilter##filter,   \
-        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);       \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I444##name##To##width##x##height##_##filter##_12) {        \
-    int diff = I444TestFilter_12(                                              \
-        benchmark_width_, benchmark_height_, width, height, kFilter##filter,   \
-        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);       \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I420##name##To##width##x##height##_##filter##_16) {        \
-    int diff = I420TestFilter_16(                                              \
-        benchmark_width_, benchmark_height_, width, height, kFilter##filter,   \
-        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);       \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I444##name##To##width##x##height##_##filter##_16) {        \
-    int diff = I444TestFilter_16(                                              \
-        benchmark_width_, benchmark_height_, width, height, kFilter##filter,   \
-        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);       \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, NV12##name##To##width##x##height##_##filter) {       \
-    int diff = NV12TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, NV16##name##To##width##x##height##_##filter) {       \
-    int diff = NV16TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, NV24##name##To##width##x##height##_##filter) {       \
-    int diff = NV24TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, P010##name##To##width##x##height##_##filter) {       \
-    int diff = P010TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, P210##name##To##width##x##height##_##filter) {       \
-    int diff = P210TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, P410##name##To##width##x##height##_##filter) {       \
-    int diff = P410TestFilter(benchmark_width_, benchmark_height_, width,      \
-                              height, kFilter##filter, benchmark_iterations_,  \
-                              disable_cpu_flags_, benchmark_cpu_info_);        \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, I420##name##From##width##x##height##_##filter) {     \
-    int diff = I420TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, I444##name##From##width##x##height##_##filter) {     \
-    int diff = I444TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I420##name##From##width##x##height##_##filter##_12) {      \
-    int diff = I420TestFilter_12(width, height, Abs(benchmark_width_),         \
-                                 Abs(benchmark_height_), kFilter##filter,      \
-                                 benchmark_iterations_, disable_cpu_flags_,    \
-                                 benchmark_cpu_info_);                         \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I444##name##From##width##x##height##_##filter##_12) {      \
-    int diff = I444TestFilter_12(width, height, Abs(benchmark_width_),         \
-                                 Abs(benchmark_height_), kFilter##filter,      \
-                                 benchmark_iterations_, disable_cpu_flags_,    \
-                                 benchmark_cpu_info_);                         \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I420##name##From##width##x##height##_##filter##_16) {      \
-    int diff = I420TestFilter_16(width, height, Abs(benchmark_width_),         \
-                                 Abs(benchmark_height_), kFilter##filter,      \
-                                 benchmark_iterations_, disable_cpu_flags_,    \
-                                 benchmark_cpu_info_);                         \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest,                                                      \
-         DISABLED_##I444##name##From##width##x##height##_##filter##_16) {      \
-    int diff = I444TestFilter_16(width, height, Abs(benchmark_width_),         \
-                                 Abs(benchmark_height_), kFilter##filter,      \
-                                 benchmark_iterations_, disable_cpu_flags_,    \
-                                 benchmark_cpu_info_);                         \
-    ASSERT_LE(diff, max_diff16);                                               \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, NV12##name##From##width##x##height##_##filter) {     \
-    int diff = NV12TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, NV16##name##From##width##x##height##_##filter) {     \
-    int diff = NV16TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, NV24##name##From##width##x##height##_##filter) {     \
-    int diff = NV24TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, P010##name##From##width##x##height##_##filter) {     \
-    int diff = P010TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, P210##name##From##width##x##height##_##filter) {     \
-    int diff = P210TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
-  }                                                                            \
-  TEST_F(LibYUVScaleTest, P410##name##From##width##x##height##_##filter) {     \
-    int diff = P410TestFilter(width, height, Abs(benchmark_width_),            \
-                              Abs(benchmark_height_), kFilter##filter,         \
-                              benchmark_iterations_, disable_cpu_flags_,       \
-                              benchmark_cpu_info_);                            \
-    ASSERT_LE(diff, max_diff);                                                 \
+#define TEST_SCALETO1(DISABLED_, name, width, height, filter, max_diff,       \
+                      max_diff16)                                             \
+  TEST_F(LibYUVScaleTest, I420##name##To##width##x##height##_##filter) {      \
+    int diff = I420TestFilter(benchmark_width_, benchmark_height_, width,     \
+                              height, kFilter##filter, benchmark_iterations_, \
+                              disable_cpu_flags_, benchmark_cpu_info_);       \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, I444##name##To##width##x##height##_##filter) {      \
+    int diff = I444TestFilter(benchmark_width_, benchmark_height_, width,     \
+                              height, kFilter##filter, benchmark_iterations_, \
+                              disable_cpu_flags_, benchmark_cpu_info_);       \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest,                                                     \
+         DISABLED_##I420##name##To##width##x##height##_##filter##_16) {       \
+    int diff = I420TestFilter_16(                                             \
+        benchmark_width_, benchmark_height_, width, height, kFilter##filter,  \
+        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);      \
+    ASSERT_LE(diff, max_diff16);                                              \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest,                                                     \
+         DISABLED_##I444##name##To##width##x##height##_##filter##_16) {       \
+    int diff = I444TestFilter_16(                                             \
+        benchmark_width_, benchmark_height_, width, height, kFilter##filter,  \
+        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);      \
+    ASSERT_LE(diff, max_diff16);                                              \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, NV12##name##To##width##x##height##_##filter) {      \
+    int diff = NV12TestFilter(benchmark_width_, benchmark_height_, width,     \
+                              height, kFilter##filter, benchmark_iterations_, \
+                              disable_cpu_flags_, benchmark_cpu_info_);       \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, P010##name##To##width##x##height##_##filter) {      \
+    int diff = P010TestFilter(benchmark_width_, benchmark_height_, width,     \
+                              height, kFilter##filter, benchmark_iterations_, \
+                              disable_cpu_flags_, benchmark_cpu_info_);       \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, I420##name##From##width##x##height##_##filter) {    \
+    int diff = I420TestFilter(width, height, Abs(benchmark_width_),           \
+                              Abs(benchmark_height_), kFilter##filter,        \
+                              benchmark_iterations_, disable_cpu_flags_,      \
+                              benchmark_cpu_info_);                           \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, I444##name##From##width##x##height##_##filter) {    \
+    int diff = I444TestFilter(width, height, Abs(benchmark_width_),           \
+                              Abs(benchmark_height_), kFilter##filter,        \
+                              benchmark_iterations_, disable_cpu_flags_,      \
+                              benchmark_cpu_info_);                           \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest,                                                     \
+         DISABLED_##I420##name##From##width##x##height##_##filter##_16) {     \
+    int diff = I420TestFilter_16(width, height, Abs(benchmark_width_),        \
+                                 Abs(benchmark_height_), kFilter##filter,     \
+                                 benchmark_iterations_, disable_cpu_flags_,   \
+                                 benchmark_cpu_info_);                        \
+    ASSERT_LE(diff, max_diff16);                                              \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest,                                                     \
+         DISABLED_##I444##name##From##width##x##height##_##filter##_16) {     \
+    int diff = I444TestFilter_16(width, height, Abs(benchmark_width_),        \
+                                 Abs(benchmark_height_), kFilter##filter,     \
+                                 benchmark_iterations_, disable_cpu_flags_,   \
+                                 benchmark_cpu_info_);                        \
+    ASSERT_LE(diff, max_diff16);                                              \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, NV12##name##From##width##x##height##_##filter) {    \
+    int diff = NV12TestFilter(width, height, Abs(benchmark_width_),           \
+                              Abs(benchmark_height_), kFilter##filter,        \
+                              benchmark_iterations_, disable_cpu_flags_,      \
+                              benchmark_cpu_info_);                           \
+    ASSERT_LE(diff, max_diff);                                                \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, P010##name##From##width##x##height##_##filter) {    \
+    int diff = P010TestFilter(width, height, Abs(benchmark_width_),           \
+                              Abs(benchmark_height_), kFilter##filter,        \
+                              benchmark_iterations_, disable_cpu_flags_,      \
+                              benchmark_cpu_info_);                           \
+    ASSERT_LE(diff, max_diff);                                                \
   }
 
-#ifndef DISABLE_SLOW_TESTS
-// Test scale to a specified size with all 4 filters.
-#define TEST_SCALETO(name, width, height)              \
-  TEST_SCALETO1(, name, width, height, None, 0, 0)     \
-  TEST_SCALETO1(, name, width, height, Linear, 0, 2)   \
-  TEST_SCALETO1(, name, width, height, Bilinear, 0, 2) \
-  TEST_SCALETO1(, name, width, height, Box, 0, 2)
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_SCALETO_LINEAR(DISABLED_, name, width, height) \
+  TEST_SCALETO1(DISABLED_, name, width, height, Linear, 0, 2)
 #else
-#if defined(ENABLE_FULL_TESTS)
-#define TEST_SCALETO(name, width, height)                       \
-  TEST_SCALETO1(DISABLED_, name, width, height, None, 0, 0)     \
-  TEST_SCALETO1(DISABLED_, name, width, height, Linear, 0, 2)   \
-  TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 2) \
-  TEST_SCALETO1(DISABLED_, name, width, height, Box, 0, 2)
-#else
-#define TEST_SCALETO(name, width, height)                       \
-  TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 2) \
-  TEST_SCALETO1(DISABLED_, name, width, height, Box, 0, 2)
-#endif
+#define TEST_SCALETO_LINEAR(DISABLED_, name, width, height)
 #endif
 
-TEST_SCALETO(Scale, 1, 1)
+#ifndef DISABLE_SLOW_TESTS
+// Full filter set for canonical arbitrary resolutions (1x1, 640x360).
+#define TEST_SCALETO_FULL(name, width, height)         \
+  TEST_SCALETO1(, name, width, height, None, 0, 0)     \
+  TEST_SCALETO_LINEAR(, name, width, height)           \
+  TEST_SCALETO1(, name, width, height, Bilinear, 0, 2) \
+  TEST_SCALETO1(, name, width, height, Box, 0, 2)
+// Bilinear-only for additional resolution/aspect-ratio coverage.
+#define TEST_SCALETO(name, width, height) \
+  TEST_SCALETO1(, name, width, height, Bilinear, 0, 2)
+#else
+#if defined(ENABLE_FULL_TESTS)
+#define TEST_SCALETO_FULL(name, width, height)                  \
+  TEST_SCALETO1(DISABLED_, name, width, height, None, 0, 0)     \
+  TEST_SCALETO_LINEAR(DISABLED_, name, width, height)           \
+  TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 2) \
+  TEST_SCALETO1(DISABLED_, name, width, height, Box, 0, 2)
+#else
+#define TEST_SCALETO_FULL(name, width, height)                  \
+  TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 2) \
+  TEST_SCALETO1(DISABLED_, name, width, height, Box, 0, 2)
+#endif
+#define TEST_SCALETO(name, width, height) \
+  TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 2)
+#endif
+
+TEST_SCALETO_FULL(Scale, 1, 1)
 TEST_SCALETO(Scale, 569, 480)
-TEST_SCALETO(Scale, 640, 360)
+TEST_SCALETO_FULL(Scale, 640, 360)
 #ifndef DISABLE_SLOW_TESTS
 TEST_SCALETO(Scale, 256, 144) /* 128x72 * 2 */
 TEST_SCALETO(Scale, 264, 216)
@@ -1393,6 +1366,57 @@ TEST_SCALETO(Scale, 1280, 720)
 TEST_SCALETO(Scale, 1920, 1080)
 TEST_SCALETO(Scale, 1080, 1920)  // for rotated phones
 #endif                           // DISABLE_SLOW_TESTS
+
+// Arbitrary-size smoke tests for kFilterLinear and mirror formats.
+#if !defined(ENABLE_LINEAR_TESTS) && !defined(DISABLE_SLOW_TESTS)
+TEST_F(LibYUVScaleTest, I420ScaleTo640x360_Linear) {
+  int diff = I420TestFilter(benchmark_width_, benchmark_height_, 640, 360,
+                            kFilterLinear, benchmark_iterations_,
+                            disable_cpu_flags_, benchmark_cpu_info_);
+  ASSERT_EQ(0, diff);
+}
+#endif
+
+#define TEST_SCALETO_MIRROR(fmt, width, height)                                \
+  TEST_F(LibYUVScaleTest, fmt##ScaleTo##width##x##height##_Bilinear) {         \
+    int diff = fmt##TestFilter(benchmark_width_, benchmark_height_, width,     \
+                               height, kFilterBilinear, benchmark_iterations_, \
+                               disable_cpu_flags_, benchmark_cpu_info_);       \
+    ASSERT_EQ(0, diff);                                                        \
+  }                                                                            \
+  TEST_F(LibYUVScaleTest, fmt##ScaleFrom##width##x##height##_Bilinear) {       \
+    int diff = fmt##TestFilter(width, height, Abs(benchmark_width_),           \
+                               Abs(benchmark_height_), kFilterBilinear,        \
+                               benchmark_iterations_, disable_cpu_flags_,      \
+                               benchmark_cpu_info_);                           \
+    ASSERT_EQ(0, diff);                                                        \
+  }
+
+#define TEST_SCALETO_MIRROR_12(fmt, width, height)                           \
+  TEST_F(LibYUVScaleTest, fmt##ScaleTo##width##x##height##_Bilinear_12) {    \
+    int diff = fmt##TestFilter_12(                                           \
+        benchmark_width_, benchmark_height_, width, height, kFilterBilinear, \
+        benchmark_iterations_, disable_cpu_flags_, benchmark_cpu_info_);     \
+    ASSERT_LE(diff, 2);                                                      \
+  }                                                                          \
+  TEST_F(LibYUVScaleTest, fmt##ScaleFrom##width##x##height##_Bilinear_12) {  \
+    int diff = fmt##TestFilter_12(width, height, Abs(benchmark_width_),      \
+                                  Abs(benchmark_height_), kFilterBilinear,   \
+                                  benchmark_iterations_, disable_cpu_flags_, \
+                                  benchmark_cpu_info_);                      \
+    ASSERT_LE(diff, 2);                                                      \
+  }
+
+TEST_SCALETO_MIRROR_12(I420, 640, 360)
+TEST_SCALETO_MIRROR_12(I444, 640, 360)
+TEST_SCALETO_MIRROR(NV16, 640, 360)
+TEST_SCALETO_MIRROR(NV24, 640, 360)
+TEST_SCALETO_MIRROR(P210, 640, 360)
+TEST_SCALETO_MIRROR(P410, 640, 360)
+#undef TEST_SCALETO_MIRROR
+#undef TEST_SCALETO_MIRROR_12
+#undef TEST_SCALETO_LINEAR
+#undef TEST_SCALETO_FULL
 #undef TEST_SCALETO1
 #undef TEST_SCALETO
 
@@ -1410,20 +1434,6 @@ TEST_SCALETO(Scale, 1080, 1920)  // for rotated phones
                               kFilter##filter, benchmark_iterations_,      \
                               disable_cpu_flags_, benchmark_cpu_info_);    \
     ASSERT_LE(diff, max_diff);                                             \
-  }                                                                        \
-  TEST_F(LibYUVScaleTest, DISABLED_##I420##name##SwapXY_##filter##_12) {   \
-    int diff = I420TestFilter_12(benchmark_width_, benchmark_height_,      \
-                                 benchmark_height_, benchmark_width_,      \
-                                 kFilter##filter, benchmark_iterations_,   \
-                                 disable_cpu_flags_, benchmark_cpu_info_); \
-    ASSERT_LE(diff, max_diff16);                                           \
-  }                                                                        \
-  TEST_F(LibYUVScaleTest, DISABLED_##I444##name##SwapXY_##filter##_12) {   \
-    int diff = I444TestFilter_12(benchmark_width_, benchmark_height_,      \
-                                 benchmark_height_, benchmark_width_,      \
-                                 kFilter##filter, benchmark_iterations_,   \
-                                 disable_cpu_flags_, benchmark_cpu_info_); \
-    ASSERT_LE(diff, max_diff16);                                           \
   }                                                                        \
   TEST_F(LibYUVScaleTest, DISABLED_##I420##name##SwapXY_##filter##_16) {   \
     int diff = I420TestFilter_16(benchmark_width_, benchmark_height_,      \
@@ -1446,58 +1456,25 @@ TEST_SCALETO(Scale, 1080, 1920)  // for rotated phones
                               disable_cpu_flags_, benchmark_cpu_info_);    \
     ASSERT_LE(diff, max_diff);                                             \
   }                                                                        \
-  TEST_F(LibYUVScaleTest, NV16##name##SwapXY_##filter) {                   \
-    int diff = NV16TestFilter(benchmark_width_, benchmark_height_,         \
-                              benchmark_height_, benchmark_width_,         \
-                              kFilter##filter, benchmark_iterations_,      \
-                              disable_cpu_flags_, benchmark_cpu_info_);    \
-    ASSERT_LE(diff, max_diff);                                             \
-  }                                                                        \
-  TEST_F(LibYUVScaleTest, NV24##name##SwapXY_##filter) {                   \
-    int diff = NV24TestFilter(benchmark_width_, benchmark_height_,         \
-                              benchmark_height_, benchmark_width_,         \
-                              kFilter##filter, benchmark_iterations_,      \
-                              disable_cpu_flags_, benchmark_cpu_info_);    \
-    ASSERT_LE(diff, max_diff);                                             \
-  }                                                                        \
   TEST_F(LibYUVScaleTest, P010##name##SwapXY_##filter) {                   \
     int diff = P010TestFilter(benchmark_width_, benchmark_height_,         \
                               benchmark_height_, benchmark_width_,         \
                               kFilter##filter, benchmark_iterations_,      \
                               disable_cpu_flags_, benchmark_cpu_info_);    \
     ASSERT_LE(diff, max_diff);                                             \
-  }                                                                        \
-  TEST_F(LibYUVScaleTest, P210##name##SwapXY_##filter) {                   \
-    int diff = P210TestFilter(benchmark_width_, benchmark_height_,         \
-                              benchmark_height_, benchmark_width_,         \
-                              kFilter##filter, benchmark_iterations_,      \
-                              disable_cpu_flags_, benchmark_cpu_info_);    \
-    ASSERT_LE(diff, max_diff);                                             \
-  }                                                                        \
-  TEST_F(LibYUVScaleTest, P410##name##SwapXY_##filter) {                   \
-    int diff = P410TestFilter(benchmark_width_, benchmark_height_,         \
-                              benchmark_height_, benchmark_width_,         \
-                              kFilter##filter, benchmark_iterations_,      \
-                              disable_cpu_flags_, benchmark_cpu_info_);    \
-    ASSERT_LE(diff, max_diff);                                             \
   }
 
-// Test scale to a specified size with all 4 filters.
+// Test scale with swapped width and height.
 #ifndef DISABLE_SLOW_TESTS
+#if defined(ENABLE_LINEAR_TESTS)
 TEST_SCALESWAPXY1(, Scale, None, 0, 0)
 TEST_SCALESWAPXY1(, Scale, Linear, 0, 2)
+#endif
 TEST_SCALESWAPXY1(, Scale, Bilinear, 0, 2)
 TEST_SCALESWAPXY1(, Scale, Box, 0, 2)
 #else
-#if defined(ENABLE_FULL_TESTS)
-TEST_SCALESWAPXY1(DISABLED_, Scale, None, 0, 0)
-TEST_SCALESWAPXY1(DISABLED_, Scale, Linear, 0, 2)
 TEST_SCALESWAPXY1(DISABLED_, Scale, Bilinear, 0, 2)
 TEST_SCALESWAPXY1(DISABLED_, Scale, Box, 0, 2)
-#else
-TEST_SCALESWAPXY1(DISABLED_, Scale, Bilinear, 0, 2)
-TEST_SCALESWAPXY1(DISABLED_, Scale, Box, 0, 2)
-#endif
 #endif
 #undef TEST_SCALESWAPXY1
 

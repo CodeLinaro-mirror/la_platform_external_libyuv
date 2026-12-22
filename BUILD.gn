@@ -32,6 +32,24 @@ config("libyuv_config") {
   if (libyuv_disable_sse) {
     defines += [ "LIBYUV_DISABLE_SSE" ]
   }
+  if (libyuv_disable_legacy) {
+    defines += [ "LIBYUV_DISABLE_LEGACY" ]
+  }
+  if (libyuv_disable_compare) {
+    defines += [ "LIBYUV_DISABLE_COMPARE" ]
+  }
+  if (libyuv_disable_effects) {
+    defines += [ "LIBYUV_DISABLE_EFFECTS" ]
+  }
+  if (libyuv_disable_argb1555_4444) {
+    defines += [ "LIBYUV_DISABLE_ARGB1555_4444" ]
+  }
+  if (libyuv_disable_ar64) {
+    defines += [ "LIBYUV_DISABLE_AR64" ]
+  }
+  if (libyuv_disable_legacy_api) {
+    defines += [ "LIBYUV_DISABLE_LEGACY_API" ]
+  }
   if (!libyuv_use_neon) {
     defines += [ "LIBYUV_DISABLE_NEON" ]
   }
@@ -387,6 +405,7 @@ if (libyuv_include_tests) {
       "unit_test/scale_rgb_test.cc",
       "unit_test/scale_test.cc",
       "unit_test/scale_uv_test.cc",
+      "unit_test/test_utils.h",
       "unit_test/unit_test.cc",
       "unit_test/unit_test.h",
       "unit_test/video_common_test.cc",

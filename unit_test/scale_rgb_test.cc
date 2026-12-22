@@ -24,9 +24,8 @@ namespace libyuv {
 #define STRINGIZE(line) #line
 #define FILELINESTR(file, line) file ":" STRINGIZE(line)
 
-#if !defined(DISABLE_SLOW_TESTS) || defined(__x86_64__) || defined(__i386__)
-// SLOW TESTS are those that are unoptimized C code.
-// FULL TESTS are optimized but test many variations of the same code.
+#ifndef DISABLE_SLOW_TESTS
+// FULL TESTS test many variations of the same code.
 #define ENABLE_FULL_TESTS
 #endif
 
@@ -135,11 +134,19 @@ static int RGBTestFilter(int src_width,
     ASSERT_LE(diff, max_diff);                                               \
   }
 
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_FACTOR_LINEAR(name, nom, denom) \
+  TEST_FACTOR1(name, Linear, nom, denom, 0)
+#else
+#define TEST_FACTOR_LINEAR(name, nom, denom)
+#endif
+
 #if defined(ENABLE_FULL_TESTS)
-// Test a scale factor with all 4 filters.  Expect exact for SIMD vs C.
+// Test a scale factor with None, Bilinear, and Box (plus Linear when
+// ENABLE_LINEAR_TESTS is defined).  Expect exact for SIMD vs C.
 #define TEST_FACTOR(name, nom, denom)         \
   TEST_FACTOR1(name, None, nom, denom, 0)     \
-  TEST_FACTOR1(name, Linear, nom, denom, 0)   \
+  TEST_FACTOR_LINEAR(name, nom, denom)        \
   TEST_FACTOR1(name, Bilinear, nom, denom, 0) \
   TEST_FACTOR1(name, Box, nom, denom, 0)
 #else
@@ -156,6 +163,10 @@ TEST_FACTOR(3by4, 3, 4)
 TEST_FACTOR(3by8, 3, 8)
 TEST_FACTOR(3, 1, 3)
 #endif
+#if !defined(ENABLE_LINEAR_TESTS) && defined(ENABLE_FULL_TESTS)
+TEST_FACTOR1(2, Linear, 1, 2, 0)
+#endif
+#undef TEST_FACTOR_LINEAR
 #undef TEST_FACTOR1
 #undef TEST_FACTOR
 #undef SX
@@ -176,26 +187,36 @@ TEST_FACTOR(3, 1, 3)
     ASSERT_LE(diff, max_diff);                                               \
   }
 
-#if defined(ENABLE_FULL_TESTS)
-/// Test scale to a specified size with all 4 filters.
-#define TEST_SCALETO(name, width, height)       \
-  TEST_SCALETO1(name, width, height, None, 0)   \
-  TEST_SCALETO1(name, width, height, Linear, 0) \
-  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_SCALETO_LINEAR(name, width, height) \
+  TEST_SCALETO1(name, width, height, Linear, 0)
 #else
-#define TEST_SCALETO(name, width, height) \
-  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#define TEST_SCALETO_LINEAR(name, width, height)
 #endif
 
-TEST_SCALETO(RGBScale, 640, 360)
+#if defined(ENABLE_FULL_TESTS)
+#define TEST_SCALETO_FULL(name, width, height) \
+  TEST_SCALETO1(name, width, height, None, 0)  \
+  TEST_SCALETO_LINEAR(name, width, height)     \
+  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#else
+#define TEST_SCALETO_FULL(name, width, height) \
+  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#endif
+#define TEST_SCALETO(name, width, height) \
+  TEST_SCALETO1(name, width, height, Bilinear, 0)
+
+TEST_SCALETO_FULL(RGBScale, 640, 360)
 #ifndef DISABLE_SLOW_TESTS
-TEST_SCALETO(RGBScale, 1, 1)
+TEST_SCALETO_FULL(RGBScale, 1, 1)
 TEST_SCALETO(RGBScale, 256, 144) /* 128x72 * 3 */
 TEST_SCALETO(RGBScale, 320, 240)
 TEST_SCALETO(RGBScale, 569, 480)
 TEST_SCALETO(RGBScale, 1280, 720)
 TEST_SCALETO(RGBScale, 1920, 1080)
 #endif  // DISABLE_SLOW_TESTS
+#undef TEST_SCALETO_LINEAR
+#undef TEST_SCALETO_FULL
 #undef TEST_SCALETO1
 #undef TEST_SCALETO
 
@@ -209,9 +230,10 @@ TEST_SCALETO(RGBScale, 1920, 1080)
   }
 
 #if defined(ENABLE_FULL_TESTS)
-// Test scale with swapped width and height with all 3 filters.
 TEST_SCALESWAPXY1(RGBScale, None, 0)
+#if defined(ENABLE_LINEAR_TESTS)
 TEST_SCALESWAPXY1(RGBScale, Linear, 0)
+#endif
 TEST_SCALESWAPXY1(RGBScale, Bilinear, 0)
 #else
 TEST_SCALESWAPXY1(RGBScale, Bilinear, 0)

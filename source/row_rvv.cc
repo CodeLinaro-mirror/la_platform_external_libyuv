@@ -9022,7 +9022,11 @@ void RGB565ToARGBRow_RVV(const uint8_t* src_rgb565,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e16, m2, ta, ma     \n"
-      "vle16.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vand.vx     v2, v0, %[m1f]                   \n"  // b5
       "vsll.vi     v4, v2, 3                        \n"
       "vsrl.vi     v2, v2, 2                        \n"
@@ -9045,12 +9049,11 @@ void RGB565ToARGBRow_RVV(const uint8_t* src_rgb565,
       "vsll.vi     v16, v16, 16                     \n"
       "vor.vv      v12, v12, v16                    \n"
       "vor.vx      v12, v12, %[mff00]               \n"
-      "vse32.v     v12, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 1                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
       "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_rgb565), [dst] "+r"(dst_argb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9069,7 +9072,11 @@ void ARGB1555ToARGBRow_RVV(const uint8_t* src_argb1555,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e16, m2, ta, ma     \n"
-      "vle16.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vand.vx     v2, v0, %[m1f]                   \n"  // b5
       "vsll.vi     v4, v2, 3                        \n"
       "vsrl.vi     v2, v2, 2                        \n"
@@ -9097,12 +9104,11 @@ void ARGB1555ToARGBRow_RVV(const uint8_t* src_argb1555,
       "vzext.vf2   v16, v8                          \n"
       "vsll.vi     v16, v16, 24                     \n"
       "vor.vv      v12, v12, v16                    \n"
-      "vse32.v     v12, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 1                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
       "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb1555), [dst] "+r"(dst_argb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9121,7 +9127,11 @@ void ARGB4444ToARGBRow_RVV(const uint8_t* src_argb4444,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e16, m2, ta, ma     \n"
-      "vle16.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vand.vx     v2, v0, %[m0f]                   \n"
       "vsll.vi     v4, v2, 4                        \n"
       "vor.vv      v2, v4, v2                       \n"  // b8
@@ -9147,12 +9157,11 @@ void ARGB4444ToARGBRow_RVV(const uint8_t* src_argb4444,
       "vzext.vf2   v16, v8                          \n"
       "vsll.vi     v16, v16, 24                     \n"
       "vor.vv      v12, v12, v16                    \n"
-      "vse32.v     v12, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 1                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
       "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb4444), [dst] "+r"(dst_argb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9170,7 +9179,11 @@ void ARGBToRGB565Row_RVV(const uint8_t* src_argb, uint8_t* dst_rgb, int width) {
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m4, ta, ma     \n"
-      "vle32.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e32, m4, ta, ma     \n"
       "vsrl.vi     v4, v0, 3                        \n"
       "vand.vx     v4, v4, %[m1f]                   \n"
       "vsrl.vi     v8, v0, 5                        \n"
@@ -9181,12 +9194,11 @@ void ARGBToRGB565Row_RVV(const uint8_t* src_argb, uint8_t* dst_rgb, int width) {
       "vor.vv      v4, v4, v8                       \n"
       "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vnsrl.wi    v12, v4, 0                       \n"
-      "vse16.v     v12, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
       "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_rgb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9218,6 +9230,7 @@ void ARGBToRGB565DitherRow_RVV(const uint8_t* src_argb,
       "slli        %[tmp], %[vl], 2                 \n"
       "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
       "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
       "vsaddu.vv   v0, v0, v12                      \n"
       "vsetvli     zero, %[vl], e32, m4, ta, ma     \n"
       "vsrl.vi     v4, v0, 3                        \n"
@@ -9230,7 +9243,10 @@ void ARGBToRGB565DitherRow_RVV(const uint8_t* src_argb,
       "vor.vv      v4, v4, v8                       \n"
       "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vnsrl.wi    v12, v4, 0                       \n"
-      "vse16.v     v12, (%[dst])                    \n"
+      "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
+      "add         %[dst], %[dst], %[tmp]           \n"
       "andi        %[tmp], %[vl], 3                 \n"
       "slli        %[tmp], %[tmp], 3                \n"
       "neg         %[tmp2], %[tmp]                  \n"
@@ -9243,10 +9259,6 @@ void ARGBToRGB565DitherRow_RVV(const uint8_t* src_argb,
 #endif
       "or          %[d4], %[d4], %[tmp]             \n"
       "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
-      "slli        %[tmp], %[vl], 1                 \n"
-      "add         %[dst], %[dst], %[tmp]           \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_rgb), [d4] "+r"(d4),
         [w] "+r"(width), [vl] "=&r"(vl), [tmp] "=&r"(tmp), [tmp2] "=&r"(tmp2)
@@ -9266,7 +9278,11 @@ void ARGBToARGB1555Row_RVV(const uint8_t* src_argb,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m4, ta, ma     \n"
-      "vle32.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e32, m4, ta, ma     \n"
       "vsrl.vi     v4, v0, 3                        \n"
       "vand.vx     v4, v4, %[m1f]                   \n"
       "vsrl.vi     v8, v0, 6                        \n"
@@ -9280,12 +9296,11 @@ void ARGBToARGB1555Row_RVV(const uint8_t* src_argb,
       "vor.vv      v4, v4, v8                       \n"
       "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vnsrl.wi    v12, v4, 0                       \n"
-      "vse16.v     v12, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
       "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_rgb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9304,7 +9319,11 @@ void ARGBToARGB4444Row_RVV(const uint8_t* src_argb,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m4, ta, ma     \n"
-      "vle32.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e32, m4, ta, ma     \n"
       "vsrl.vi     v4, v0, 4                        \n"
       "vand.vx     v4, v4, %[m0f]                   \n"
       "vsrl.vi     v8, v0, 8                        \n"
@@ -9318,12 +9337,11 @@ void ARGBToARGB4444Row_RVV(const uint8_t* src_argb,
       "vor.vv      v4, v4, v8                       \n"
       "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
       "vnsrl.wi    v12, v4, 0                       \n"
-      "vse16.v     v12, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
       "slli        %[tmp], %[vl], 1                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v12, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_rgb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9398,11 +9416,12 @@ void DetileSplitUVRow_RVV(const uint8_t* src_uv,
                           int width) {
   int pairs = (width + 1) >> 1;
   int c8 = 8;
+  size_t tmp;
   asm volatile(
       "blt         %[p], %[c8], 2f                  \n"
       "1:                                           \n"
-      "vsetivli    zero, 8, e16, m1, ta, ma         \n"
-      "vle16.v     v0, (%[src])                     \n"
+      "vsetivli    zero, 16, e8, m1, ta, ma         \n"
+      "vle8.v      v0, (%[src])                     \n"
       "vsetivli    zero, 8, e8, mf2, ta, ma         \n"
       "vnsrl.wi    v2, v0, 0                        \n"
       "vnsrl.wi    v3, v0, 8                        \n"
@@ -9415,15 +9434,17 @@ void DetileSplitUVRow_RVV(const uint8_t* src_uv,
       "bge         %[p], %[c8], 1b                  \n"
       "2:                                           \n"
       "blez        %[p], 3f                         \n"
-      "vsetvli     zero, %[p], e16, m1, ta, ma      \n"
-      "vle16.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[p], 1                  \n"
+      "vsetvli     zero, %[tmp], e8, m1, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
       "vsetvli     zero, %[p], e8, mf2, ta, ma      \n"
       "vnsrl.wi    v2, v0, 0                        \n"
       "vnsrl.wi    v3, v0, 8                        \n"
       "vse8.v      v2, (%[du])                      \n"
       "vse8.v      v3, (%[dv])                      \n"
       "3:                                           \n"
-      : [src] "+r"(src_uv), [du] "+r"(dst_u), [dv] "+r"(dst_v), [p] "+r"(pairs)
+      : [src] "+r"(src_uv), [du] "+r"(dst_u), [dv] "+r"(dst_v), [p] "+r"(pairs),
+        [tmp] "=&r"(tmp)
       : [str] "r"(src_tile_stride), [c8] "r"(c8)
       : "memory", RVV_VL_CLOBBER "v0", "v2", "v3");
 }
@@ -9438,6 +9459,8 @@ void DetileToYUY2_RVV(const uint8_t* src_y,
                       int width) {
   int w_even = (width + 1) & ~1;
   int c16 = 16;
+  int c32 = 32;
+  size_t tmp;
   asm volatile(
       "blt         %[w], %[c16], 2f                 \n"
       "1:                                           \n"
@@ -9449,7 +9472,8 @@ void DetileToYUY2_RVV(const uint8_t* src_y,
       "vzext.vf2   v4, v1                           \n"
       "vsll.vi     v4, v4, 8                        \n"
       "vor.vv      v2, v2, v4                       \n"
-      "vse16.v     v2, (%[dst])                     \n"
+      "vsetvli     zero, %[c32], e8, m2, ta, ma     \n"
+      "vse8.v      v2, (%[dst])                     \n"
       "add         %[sy], %[sy], %[ystr]            \n"
       "add         %[suv], %[suv], %[uvstr]         \n"
       "addi        %[dst], %[dst], 32               \n"
@@ -9465,12 +9489,14 @@ void DetileToYUY2_RVV(const uint8_t* src_y,
       "vzext.vf2   v4, v1                           \n"
       "vsll.vi     v4, v4, 8                        \n"
       "vor.vv      v2, v2, v4                       \n"
-      "vse16.v     v2, (%[dst])                     \n"
+      "slli        %[tmp], %[w], 1                  \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v2, (%[dst])                     \n"
       "3:                                           \n"
       : [sy] "+r"(src_y), [suv] "+r"(src_uv), [dst] "+r"(dst_yuy2),
-        [w] "+r"(w_even)
+        [w] "+r"(w_even), [tmp] "=&r"(tmp)
       : [ystr] "r"(src_y_tile_stride), [uvstr] "r"(src_uv_tile_stride),
-        [c16] "r"(c16)
+        [c16] "r"(c16), [c32] "r"(c32)
       : "memory", RVV_VL_CLOBBER "v0", "v1", "v2", "v3", "v4", "v5");
 }
 #endif  // HAS_DETILETOYUY2_RVV
@@ -9559,8 +9585,13 @@ void NV21ToYUV24Row_RVV(const uint8_t* src_y,
         "blez        %[p], 2f                         \n"
         "1:                                           \n"
         "vsetvli     %[vl], %[p], e16, m2, ta, ma     \n"
-        "vle16.v     v0, (%[sy])                      \n"  // [y0, y1]
-        "vle16.v     v2, (%[svu])                     \n"  // [v, u]
+        "slli        %[tmp], %[vl], 1                 \n"
+        "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+        "vle8.v      v0, (%[sy])                      \n"  // [y0, y1]
+        "vle8.v      v2, (%[svu])                     \n"  // [v, u]
+        "add         %[sy], %[sy], %[tmp]             \n"
+        "add         %[svu], %[svu], %[tmp]           \n"
+        "vsetvli     zero, %[vl], e16, m2, ta, ma     \n"
         "vand.vx     v4, v0, %[mff]                   \n"  // y0
         "vsrl.vi     v6, v0, 8                        \n"  // y1
         "vsetvli     zero, %[vl], e32, m4, ta, ma     \n"
@@ -9587,9 +9618,6 @@ void NV21ToYUV24Row_RVV(const uint8_t* src_y,
         "addi        %[rptr], %[rptr], -4             \n"
 #endif
         "sub         %[p], %[p], %[vl]                \n"
-        "slli        %[tmp], %[vl], 1                 \n"
-        "add         %[sy], %[sy], %[tmp]             \n"
-        "add         %[svu], %[svu], %[tmp]           \n"
         "slli        %[tmp], %[vl], 3                 \n"
         "add         %[rptr], %[rptr], %[tmp]         \n"
         "bgtz        %[p], 1b                         \n"
@@ -9631,7 +9659,11 @@ void ARGBColorMatrixRow_RVV(const uint8_t* src_argb,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m2, ta, ma     \n"
-      "vle32.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e32, m2, ta, ma     \n"
       "vand.vx     v2, v0, %[c255]                  \n"  // b
       "vsrl.vi     v4, v0, 8                        \n"
       "vand.vx     v4, v4, %[c255]                  \n"  // g
@@ -9692,11 +9724,10 @@ void ARGBColorMatrixRow_RVV(const uint8_t* src_argb,
       "vmin.vx     v12, v12, %[c255]                \n"
       "vsll.vi     v12, v12, 24                     \n"
       "vor.vv      v10, v10, v12                    \n"
-      "vse32.v     v10, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v10, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp), [m0] "=&r"(m0), [m1] "=&r"(m1),
@@ -9761,7 +9792,8 @@ void RGBColorTableRow_RVV(uint8_t* dst_argb,
       "vand.vx     v2, v2, %[m_rgb]                 \n"
       "vand.vx     v0, v0, %[m_a]                   \n"
       "vor.vv      v2, v2, v0                       \n"
-      "vse32.v     v2, (%[dst])                     \n"
+      "vsetvli     zero, %[vl4], e8, m2, ta, ma     \n"
+      "vse8.v      v2, (%[dst])                     \n"
       "sub         %[w], %[w], %[vl]                \n"
       "add         %[dst], %[dst], %[vl4]           \n"
       "bgtz        %[w], 1b                         \n"
@@ -9786,7 +9818,11 @@ void ARGBLumaColorTableRow_RVV(const uint8_t* src_argb,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m2, ta, ma     \n"
-      "vle32.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e32, m2, ta, ma     \n"
       "vand.vx     v2, v0, %[mff]                   \n"  // b
       "vsrl.vi     v4, v0, 8                        \n"
       "vand.vx     v4, v4, %[mff]                   \n"  // g
@@ -9813,11 +9849,10 @@ void ARGBLumaColorTableRow_RVV(const uint8_t* src_argb,
       "vzext.vf4   v16, v14                         \n"
       "vsll.vi     v16, v16, 16                     \n"
       "vor.vv      v8, v8, v16                      \n"
-      "vse32.v     v8, (%[dst])                     \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v8, (%[dst])                     \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -9839,8 +9874,9 @@ void ARGBQuantizeRow_RVV(uint8_t* dst_argb,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m1, ta, ma     \n"
-      "vle32.v     v0, (%[dst])                     \n"
       "slli        %[vl4], %[vl], 2                 \n"
+      "vsetvli     zero, %[vl4], e8, m1, ta, ma     \n"
+      "vle8.v      v0, (%[dst])                     \n"
       "vsetvli     zero, %[vl4], e32, m4, ta, ma    \n"
       "vzext.vf4   v4, v0                           \n"
       "vmul.vx     v4, v4, %[sc]                    \n"
@@ -9855,7 +9891,8 @@ void ARGBQuantizeRow_RVV(uint8_t* dst_argb,
       "vand.vx     v1, v1, %[m_rgb]                 \n"
       "vand.vx     v0, v0, %[m_a]                   \n"
       "vor.vv      v1, v1, v0                       \n"
-      "vse32.v     v1, (%[dst])                     \n"
+      "vsetvli     zero, %[vl4], e8, m1, ta, ma     \n"
+      "vse8.v      v1, (%[dst])                     \n"
       "sub         %[w], %[w], %[vl]                \n"
       "add         %[dst], %[dst], %[vl4]           \n"
       "bgtz        %[w], 1b                         \n"
@@ -9918,7 +9955,11 @@ void ARGBPolynomialRow_RVV(const uint8_t* src_argb,
   asm volatile(
       "1:                                           \n"
       "vsetvli     %[vl], %[w], e32, m2, ta, ma     \n"
-      "vle32.v     v0, (%[src])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vle8.v      v0, (%[src])                     \n"
+      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[vl], e32, m2, ta, ma     \n"
       // Channel 0 (B)
       "vand.vx     v2, v0, %[c255]                  \n"
       "vfcvt.f.xu.v v2, v2                          \n"
@@ -9999,11 +10040,10 @@ void ARGBPolynomialRow_RVV(const uint8_t* src_argb,
       "vfcvt.rtz.x.f.v v8, v8                       \n"
       "vsll.vi     v8, v8, 24                       \n"
       "vor.vv      v10, v10, v8                     \n"
-      "vse32.v     v10, (%[dst])                    \n"
-      "sub         %[w], %[w], %[vl]                \n"
-      "slli        %[tmp], %[vl], 2                 \n"
-      "add         %[src], %[src], %[tmp]           \n"
+      "vsetvli     zero, %[tmp], e8, m2, ta, ma     \n"
+      "vse8.v      v10, (%[dst])                    \n"
       "add         %[dst], %[dst], %[tmp]           \n"
+      "sub         %[w], %[w], %[vl]                \n"
       "bgtz        %[w], 1b                         \n"
       : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(width),
         [vl] "=&r"(vl), [tmp] "=&r"(tmp)
@@ -10132,11 +10172,12 @@ void SobelRow_RVV(const uint8_t* src_sobelx,
       "vzext.vf4   v4, v0                           \n"
       "vmul.vx     v4, v4, %[c010101]               \n"
       "vor.vx      v4, v4, %[m_a]                   \n"
-      "vse32.v     v4, (%[dst])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vse8.v      v4, (%[dst])                     \n"
       "sub         %[w], %[w], %[vl]                \n"
       "add         %[sx], %[sx], %[vl]              \n"
       "add         %[sy], %[sy], %[vl]              \n"
-      "slli        %[tmp], %[vl], 2                 \n"
       "add         %[dst], %[dst], %[tmp]           \n"
       "bgtz        %[w], 1b                         \n"
       : [sx] "+r"(src_sobelx), [sy] "+r"(src_sobely), [dst] "+r"(dst_argb),
@@ -10194,11 +10235,12 @@ void SobelXYRow_RVV(const uint8_t* src_sobelx,
       "vsll.vi     v8, v8, 16                       \n"
       "vor.vv      v4, v4, v8                       \n"
       "vor.vx      v4, v4, %[m_a]                   \n"
-      "vse32.v     v4, (%[dst])                     \n"
+      "slli        %[tmp], %[vl], 2                 \n"
+      "vsetvli     zero, %[tmp], e8, m4, ta, ma     \n"
+      "vse8.v      v4, (%[dst])                     \n"
       "sub         %[w], %[w], %[vl]                \n"
       "add         %[sx], %[sx], %[vl]              \n"
       "add         %[sy], %[sy], %[vl]              \n"
-      "slli        %[tmp], %[vl], 2                 \n"
       "add         %[dst], %[dst], %[tmp]           \n"
       "bgtz        %[w], 1b                         \n"
       : [sx] "+r"(src_sobelx), [sy] "+r"(src_sobely), [dst] "+r"(dst_argb),

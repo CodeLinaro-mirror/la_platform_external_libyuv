@@ -370,27 +370,26 @@ int P410Scale(const uint16_t* src_y,
               int dst_height,
               enum FilterMode filtering);
 
-#ifdef __cplusplus
+#if defined(__cplusplus) && !defined(LIBYUV_DISABLE_LEGACY_API)
 // Legacy API.  Deprecated.
-LIBYUV_API
-int Scale(const uint8_t* src_y,
-          const uint8_t* src_u,
-          const uint8_t* src_v,
-          int src_stride_y,
-          int src_stride_u,
-          int src_stride_v,
-          int src_width,
-          int src_height,
-          uint8_t* dst_y,
-          uint8_t* dst_u,
-          uint8_t* dst_v,
-          int dst_stride_y,
-          int dst_stride_u,
-          int dst_stride_v,
-          int dst_width,
-          int dst_height,
-          int interpolate);
-#endif  // __cplusplus
+LIBYUV_API LIBYUV_DEPRECATED int Scale(const uint8_t* src_y,
+                                       const uint8_t* src_u,
+                                       const uint8_t* src_v,
+                                       int src_stride_y,
+                                       int src_stride_u,
+                                       int src_stride_v,
+                                       int src_width,
+                                       int src_height,
+                                       uint8_t* dst_y,
+                                       uint8_t* dst_u,
+                                       uint8_t* dst_v,
+                                       int dst_stride_y,
+                                       int dst_stride_u,
+                                       int dst_stride_v,
+                                       int dst_width,
+                                       int dst_height,
+                                       int interpolate);
+#endif  // defined(__cplusplus) && !defined(LIBYUV_DISABLE_LEGACY_API)
 
 #ifdef __cplusplus
 }  // extern "C"

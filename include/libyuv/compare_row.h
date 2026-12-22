@@ -14,7 +14,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "libyuv/basic_types.h"
 #include "libyuv/cpu_support.h"
+
+#ifndef LIBYUV_DISABLE_COMPARE
 
 #ifdef __cplusplus
 namespace libyuv {
@@ -398,5 +401,7 @@ uint32_t ARGBDetectRow_HVX(const uint8_t* argb, int width);
 }  // extern "C"
 }  // namespace libyuv
 #endif
+
+#endif  // LIBYUV_DISABLE_COMPARE
 
 #endif  // INCLUDE_LIBYUV_COMPARE_ROW_H_

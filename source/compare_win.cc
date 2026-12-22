@@ -26,6 +26,8 @@
 #include <intrin.h>
 #endif
 
+#ifndef LIBYUV_DISABLE_COMPARE
+
 #ifdef __cplusplus
 namespace libyuv {
 extern "C" {
@@ -1026,3 +1028,5 @@ uint32_t ARGBDetectRow_AVX2(const uint8_t* argb, int width) {
 
 #endif  // !defined(LIBYUV_DISABLE_X86) && (x86 or x64) &&
         // (Visual C or LIBYUV_ENABLE_ROWWIN)
+
+#endif  // LIBYUV_DISABLE_COMPARE

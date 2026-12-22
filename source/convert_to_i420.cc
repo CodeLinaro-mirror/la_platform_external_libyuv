@@ -127,6 +127,7 @@ int ConvertToI420(const uint8_t* sample,
                        dst_stride_u, dst_v, dst_stride_v, crop_width,
                        inv_crop_height);
       break;
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
     case FOURCC_RGBO:
       src = sample + ((ptrdiff_t)src_width * crop_y + crop_x) * 2;
       r = ARGB1555ToI420(src, src_width * 2, dst_y, dst_stride_y, dst_u,
@@ -139,6 +140,7 @@ int ConvertToI420(const uint8_t* sample,
                          dst_stride_u, dst_v, dst_stride_v, crop_width,
                          inv_crop_height);
       break;
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
     case FOURCC_24BG:
       src = sample + ((ptrdiff_t)src_width * crop_y + crop_x) * 3;
       r = RGB24ToI420(src, src_width * 3, dst_y, dst_stride_y, dst_u,

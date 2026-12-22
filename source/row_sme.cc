@@ -100,6 +100,7 @@ __arm_locally_streaming void I422ToRGB565Row_SME(
   I422ToRGB565Row_SVE_SC(src_y, src_u, src_v, dst_rgb565, yuvconstants, width);
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 __arm_locally_streaming void I422ToARGB1555Row_SME(
     const uint8_t* src_y,
     const uint8_t* src_u,
@@ -121,6 +122,7 @@ __arm_locally_streaming void I422ToARGB4444Row_SME(
   I422ToARGB4444Row_SVE_SC(src_y, src_u, src_v, dst_argb4444, yuvconstants,
                            width);
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 __arm_locally_streaming void I422ToRGBARow_SME(
     const uint8_t* src_y,
@@ -668,11 +670,13 @@ __arm_locally_streaming void ARGBToRGB565DitherRow_SME(const uint8_t* src_argb,
   ARGBToRGB565DitherRow_SVE_SC(src_argb, dst_rgb, dither4, width);
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 __arm_locally_streaming void ARGB1555ToARGBRow_SME(const uint8_t* src_argb1555,
                                                    uint8_t* dst_argb,
                                                    int width) {
   ARGB1555ToARGBRow_SVE_SC(src_argb1555, dst_argb, width);
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 __arm_locally_streaming void AYUVToUVRow_SME(const uint8_t* src_ayuv,
                                              int src_stride_ayuv,

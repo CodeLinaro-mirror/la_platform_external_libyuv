@@ -22,9 +22,8 @@ namespace libyuv {
 #define STRINGIZE(line) #line
 #define FILELINESTR(file, line) file ":" STRINGIZE(line)
 
-#if !defined(DISABLE_SLOW_TESTS) || defined(__x86_64__) || defined(__i386__)
-// SLOW TESTS are those that are unoptimized C code.
-// FULL TESTS are optimized but test many variations of the same code.
+#ifndef DISABLE_SLOW_TESTS
+// FULL TESTS test many variations of the same code.
 #define ENABLE_FULL_TESTS
 #endif
 
@@ -256,18 +255,26 @@ static int ARGBClipTestFilter(int src_width,
     ASSERT_LE(diff, clip_max_diff);                                          \
   }
 
-// Test a scale factor with all 4 filters.  Expect exact for SIMD vs C.
+// Test a scale factor with None, Bilinear, and Box (plus Linear when
+// ENABLE_LINEAR_TESTS is defined).  Expect exact for SIMD vs C.
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_FACTOR_LINEAR(DISABLED_, name, nom, denom) \
+  TEST_FACTOR1(DISABLED_, name, Linear, nom, denom, 0, 3)
+#else
+#define TEST_FACTOR_LINEAR(DISABLED_, name, nom, denom)
+#endif
+
 #ifndef DISABLE_SLOW_TESTS
 #define TEST_FACTOR(name, nom, denom)              \
   TEST_FACTOR1(, name, None, nom, denom, 0, 0)     \
-  TEST_FACTOR1(, name, Linear, nom, denom, 0, 3)   \
+  TEST_FACTOR_LINEAR(, name, nom, denom)           \
   TEST_FACTOR1(, name, Bilinear, nom, denom, 0, 3) \
   TEST_FACTOR1(, name, Box, nom, denom, 0, 3)
 #else
 #if defined(ENABLE_FULL_TESTS)
 #define TEST_FACTOR(name, nom, denom)                       \
   TEST_FACTOR1(DISABLED_, name, None, nom, denom, 0, 0)     \
-  TEST_FACTOR1(DISABLED_, name, Linear, nom, denom, 0, 3)   \
+  TEST_FACTOR_LINEAR(DISABLED_, name, nom, denom)           \
   TEST_FACTOR1(DISABLED_, name, Bilinear, nom, denom, 0, 3) \
   TEST_FACTOR1(DISABLED_, name, Box, nom, denom, 0, 3)
 #else
@@ -278,12 +285,40 @@ static int ARGBClipTestFilter(int src_width,
 
 TEST_FACTOR(2, 1, 2)
 TEST_FACTOR(4, 1, 4)
-#ifndef DISABLE_SLOW_TESTS
-TEST_FACTOR(8, 1, 8)
-#endif
 TEST_FACTOR(3by4, 3, 4)
 TEST_FACTOR(3by8, 3, 8)
 TEST_FACTOR(3, 1, 3)
+#if !defined(ENABLE_LINEAR_TESTS) && !defined(DISABLE_SLOW_TESTS)
+TEST_FACTOR1(, 2, Linear, 1, 2, 0, 3)
+#endif
+
+// Scale down by 8 from benchmark_width_ x benchmark_height_ (rounded down to
+// a multiple of 8) rather than scaling up the source by 8x (59 MP at 720p).
+#define SX8(x) ((x) < 0 ? -(((-x) / 8) * 8) : ((x) / 8) * 8)
+#define DX8(x) (Abs(x) / 8)
+#define TEST_DOWN8_1(filter, clip_max_diff)                                   \
+  TEST_F(LibYUVScaleTest, ARGBScaleDownBy8_##filter) {                        \
+    int diff = ARGBTestFilter(SX8(benchmark_width_), SX8(benchmark_height_),  \
+                              DX8(benchmark_width_), DX8(benchmark_height_),  \
+                              kFilter##filter, benchmark_iterations_,         \
+                              disable_cpu_flags_, benchmark_cpu_info_);       \
+    ASSERT_EQ(0, diff);                                                       \
+  }                                                                           \
+  TEST_F(LibYUVScaleTest, ARGBScaleDownClipBy8_##filter) {                    \
+    int diff = ARGBClipTestFilter(                                            \
+        SX8(benchmark_width_), SX8(benchmark_height_), DX8(benchmark_width_), \
+        DX8(benchmark_height_), kFilter##filter, benchmark_iterations_);      \
+    ASSERT_LE(diff, clip_max_diff);                                           \
+  }
+#ifndef DISABLE_SLOW_TESTS
+TEST_DOWN8_1(None, 0)
+TEST_DOWN8_1(Bilinear, 3)
+TEST_DOWN8_1(Box, 3)
+#endif
+#undef TEST_DOWN8_1
+#undef SX8
+#undef DX8
+#undef TEST_FACTOR_LINEAR
 #undef TEST_FACTOR1
 #undef TEST_FACTOR
 #undef SX
@@ -319,29 +354,41 @@ TEST_FACTOR(3, 1, 3)
     ASSERT_LE(diff, clip_max_diff);                                            \
   }
 
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_SCALETO_LINEAR(DISABLED_, name, width, height) \
+  TEST_SCALETO1(DISABLED_, name, width, height, Linear, 0, 3)
+#else
+#define TEST_SCALETO_LINEAR(DISABLED_, name, width, height)
+#endif
+
 #ifndef DISABLE_SLOW_TESTS
-// Test scale to a specified size with all 4 filters.
-#define TEST_SCALETO(name, width, height)              \
+// Full filter set for canonical arbitrary resolutions (1x1, 640x360).
+#define TEST_SCALETO_FULL(name, width, height)         \
   TEST_SCALETO1(, name, width, height, None, 0, 0)     \
-  TEST_SCALETO1(, name, width, height, Linear, 0, 3)   \
+  TEST_SCALETO_LINEAR(, name, width, height)           \
   TEST_SCALETO1(, name, width, height, Bilinear, 0, 3) \
   TEST_SCALETO1(, name, width, height, Box, 0, 3)
+// Bilinear-only for additional resolution/aspect-ratio coverage.
+#define TEST_SCALETO(name, width, height) \
+  TEST_SCALETO1(, name, width, height, Bilinear, 0, 3)
 #else
 #if defined(ENABLE_FULL_TESTS)
-#define TEST_SCALETO(name, width, height)                       \
+#define TEST_SCALETO_FULL(name, width, height)                  \
   TEST_SCALETO1(DISABLED_, name, width, height, None, 0, 0)     \
-  TEST_SCALETO1(DISABLED_, name, width, height, Linear, 0, 3)   \
+  TEST_SCALETO_LINEAR(DISABLED_, name, width, height)           \
   TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 3) \
   TEST_SCALETO1(DISABLED_, name, width, height, Box, 0, 3)
 #else
+#define TEST_SCALETO_FULL(name, width, height) \
+  TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 3)
+#endif
 #define TEST_SCALETO(name, width, height) \
   TEST_SCALETO1(DISABLED_, name, width, height, Bilinear, 0, 3)
 #endif
-#endif
 
-TEST_SCALETO(ARGBScale, 1, 1)
+TEST_SCALETO_FULL(ARGBScale, 1, 1)
 TEST_SCALETO(ARGBScale, 569, 480)
-TEST_SCALETO(ARGBScale, 640, 360)
+TEST_SCALETO_FULL(ARGBScale, 640, 360)
 #ifndef DISABLE_SLOW_TESTS
 TEST_SCALETO(ARGBScale, 50, 1)
 TEST_SCALETO(ARGBScale, 256, 144) /* 128x72 * 2 */
@@ -349,6 +396,16 @@ TEST_SCALETO(ARGBScale, 320, 240)
 TEST_SCALETO(ARGBScale, 1280, 720)
 TEST_SCALETO(ARGBScale, 1920, 1080)
 #endif  // DISABLE_SLOW_TESTS
+#if !defined(ENABLE_LINEAR_TESTS) && !defined(DISABLE_SLOW_TESTS)
+TEST_F(LibYUVScaleTest, ARGBScaleTo640x360_Linear) {
+  int diff = ARGBTestFilter(benchmark_width_, benchmark_height_, 640, 360,
+                            kFilterLinear, benchmark_iterations_,
+                            disable_cpu_flags_, benchmark_cpu_info_);
+  ASSERT_EQ(0, diff);
+}
+#endif
+#undef TEST_SCALETO_LINEAR
+#undef TEST_SCALETO_FULL
 #undef TEST_SCALETO1
 #undef TEST_SCALETO
 
@@ -362,9 +419,10 @@ TEST_SCALETO(ARGBScale, 1920, 1080)
   }
 
 #if defined(ENABLE_FULL_TESTS)
-// Test scale with swapped width and height with all 3 filters.
 TEST_SCALESWAPXY1(ARGBScale, None, 0)
+#if defined(ENABLE_LINEAR_TESTS)
 TEST_SCALESWAPXY1(ARGBScale, Linear, 0)
+#endif
 TEST_SCALESWAPXY1(ARGBScale, Bilinear, 0)
 #else
 TEST_SCALESWAPXY1(ARGBScale, Bilinear, 0)

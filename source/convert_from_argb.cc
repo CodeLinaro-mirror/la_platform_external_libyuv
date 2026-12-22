@@ -4532,6 +4532,7 @@ int ARGBToRGB565(const uint8_t* src_argb,
   return 0;
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 // Convert ARGB To ARGB1555.
 LIBYUV_API
 int ARGBToARGB1555(const uint8_t* src_argb,
@@ -4711,6 +4712,8 @@ int ARGBToARGB4444(const uint8_t* src_argb,
   }
   return 0;
 }
+
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 // Convert ABGR To AR30.
 LIBYUV_API
@@ -5029,6 +5032,7 @@ int ABGRToJ400(const uint8_t* src_abgr,
                           &kAbgrJPEGConstants, width, height);
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 // Convert ARGB to AR64.
 LIBYUV_API
 int ARGBToAR64(const uint8_t* src_argb,
@@ -5218,6 +5222,7 @@ int ARGBToAB64(const uint8_t* src_argb,
   }
   return 0;
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 // Convert RAW to NV21 with Matrix.
 static int RAWToNVMatrix(const uint8_t* src_raw,

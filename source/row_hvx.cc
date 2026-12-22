@@ -939,6 +939,7 @@ void MergeXR30Row_HVX(const uint16_t* src_r,
   }
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 void MergeAR64Row_HVX(const uint16_t* src_r,
                       const uint16_t* src_g,
                       const uint16_t* src_b,
@@ -1099,6 +1100,7 @@ void MergeXRGB16To8Row_HVX(const uint16_t* src_r,
     width -= 64;
   }
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 void SwapUVRow_HVX(const uint8_t* src_uv, uint8_t* dst_vu, int width) {
   HVX_Vector ctrl = Q6_Vb_vsplat_R(0x01);
@@ -2180,6 +2182,7 @@ static __inline uint32_t UnpackHVXCtrl4(uint8_t packed) {
          ((uint32_t)((packed >> 6) & 3u) << 24);
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 static __inline HVX_Vector Splat64_HVX(uint64_t val64) {
   uint64_t buf[16];
   for (int i = 0; i < 16; ++i) {
@@ -2187,6 +2190,7 @@ static __inline HVX_Vector Splat64_HVX(uint64_t val64) {
   }
   return vloadu(buf);
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 void ARGBShuffleRow_HVX(const uint8_t* src_argb,
                         uint8_t* dst_argb,
@@ -2230,6 +2234,7 @@ void ARGBShuffleRow_HVX(const uint8_t* src_argb,
   }
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 void ARGBToAR64Row_HVX(const uint8_t* src_argb, uint16_t* dst_ar64, int width) {
   Convert8To16Row_HVX(src_argb, dst_ar64, 16, width * 4);
 }
@@ -2368,6 +2373,7 @@ void AR64ShuffleRow_HVX(const uint8_t* src_ar64,
     }
   }
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 // Computes 16 bit B, G and R (8.6 fixed point, before the final shift) for
 // 128 pixels.  _lo holds the even pixels and _hi the odd pixels.  yb_adjust
@@ -4941,6 +4947,7 @@ static __attribute__((noinline)) void StoreARGBAsRGB24Tail_HVX(
   }
 }
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 static __inline void StoreARGBFull_HVX(uint8_t* dst_argb,
                                        HVX_Vector b,
                                        HVX_Vector g,
@@ -4955,6 +4962,7 @@ static __inline void StoreARGBFull_HVX(uint8_t* dst_argb,
   vstoreu(dst_argb + 256, Q6_V_lo_W(p23));
   vstoreu(dst_argb + 384, Q6_V_hi_W(p23));
 }
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 static __inline void StoreRGB24Full_HVX(uint8_t* dst_rgb24,
                                         HVX_Vector b,
@@ -5519,6 +5527,7 @@ void ARGBColorMatrixRow_HVX(const uint8_t* src_argb,
 }
 #endif  // HAS_ARGBCOLORMATRIXROW_HVX
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 static __inline HVX_Vector Vlut256_HVX(HVX_Vector idx,
                                        HVX_Vector tbl_lo_s,
                                        HVX_Vector tbl_hi_s) {
@@ -6390,6 +6399,7 @@ void GaussCol_F32_HVX(const float* src0,
 #endif  // HAS_GAUSSCOL_F32_HVX
 #undef LIBYUV_HVX_NATIVE_F32
 #endif  // __HVX_ARCH__ >= 68
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 #ifdef __cplusplus
 }  // extern "C"

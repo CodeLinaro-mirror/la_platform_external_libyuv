@@ -39,9 +39,8 @@
 #if !defined(DISABLE_SLOW_TESTS) && !defined(__powerpc__)
 #define LITTLE_ENDIAN_ONLY_TEST 1
 #endif
-#if !defined(DISABLE_SLOW_TESTS) || defined(__x86_64__) || defined(__i386__)
-// SLOW TESTS are those that are unoptimized C code.
-// FULL TESTS are optimized but test many variations of the same code.
+#ifndef DISABLE_SLOW_TESTS
+// FULL TESTS test many variations of the same code.
 #define ENABLE_FULL_TESTS
 #endif
 
@@ -178,16 +177,23 @@ namespace libyuv {
                  benchmark_width_, _Opt, +, 0, 1, SRC_DEPTH)
 #endif
 
+#define TESTPLANARTOP_MATRIX(SRC_FMT_PLANAR, SRC_T, SRC_BPC, SRC_SUBSAMP_X,    \
+                             SRC_SUBSAMP_Y, FMT_PLANAR, DST_T, DST_BPC,        \
+                             DST_SUBSAMP_X, DST_SUBSAMP_Y, SRC_DEPTH)          \
+  TESTPLANARTOPI(SRC_FMT_PLANAR, SRC_T, SRC_BPC, SRC_SUBSAMP_X, SRC_SUBSAMP_Y, \
+                 FMT_PLANAR, DST_T, DST_BPC, DST_SUBSAMP_X, DST_SUBSAMP_Y,     \
+                 benchmark_width_, _Opt, +, 0, 1, SRC_DEPTH)
+
 TESTPLANARTOP(I420, uint8_t, 1, 2, 2, I420, uint8_t, 1, 2, 2, 8)
 TESTPLANARTOP(I422, uint8_t, 1, 2, 1, I420, uint8_t, 1, 2, 2, 8)
 TESTPLANARTOP(I444, uint8_t, 1, 1, 1, I422, uint8_t, 1, 2, 1, 8)
 TESTPLANARTOP(I444, uint8_t, 1, 1, 1, I420, uint8_t, 1, 2, 2, 8)
-TESTPLANARTOP(J422, uint8_t, 1, 2, 1, J420, uint8_t, 1, 2, 2, 8)
-TESTPLANARTOP(J444, uint8_t, 1, 1, 1, J422, uint8_t, 1, 2, 1, 8)
-TESTPLANARTOP(J444, uint8_t, 1, 1, 1, J420, uint8_t, 1, 2, 2, 8)
-TESTPLANARTOP(H422, uint8_t, 1, 2, 1, H420, uint8_t, 1, 2, 2, 8)
-TESTPLANARTOP(H444, uint8_t, 1, 1, 1, H422, uint8_t, 1, 2, 1, 8)
-TESTPLANARTOP(H444, uint8_t, 1, 1, 1, H420, uint8_t, 1, 2, 2, 8)
+TESTPLANARTOP_MATRIX(J422, uint8_t, 1, 2, 1, J420, uint8_t, 1, 2, 2, 8)
+TESTPLANARTOP_MATRIX(J444, uint8_t, 1, 1, 1, J422, uint8_t, 1, 2, 1, 8)
+TESTPLANARTOP_MATRIX(J444, uint8_t, 1, 1, 1, J420, uint8_t, 1, 2, 2, 8)
+TESTPLANARTOP_MATRIX(H422, uint8_t, 1, 2, 1, H420, uint8_t, 1, 2, 2, 8)
+TESTPLANARTOP_MATRIX(H444, uint8_t, 1, 1, 1, H422, uint8_t, 1, 2, 1, 8)
+TESTPLANARTOP_MATRIX(H444, uint8_t, 1, 1, 1, H420, uint8_t, 1, 2, 2, 8)
 TESTPLANARTOP(I420, uint8_t, 1, 2, 2, I422, uint8_t, 1, 2, 1, 8)
 TESTPLANARTOP(I420, uint8_t, 1, 2, 2, I444, uint8_t, 1, 1, 1, 8)
 TESTPLANARTOP(I420, uint8_t, 1, 2, 2, I420Mirror, uint8_t, 1, 2, 2, 8)
@@ -197,10 +203,10 @@ TESTPLANARTOP(I444, uint8_t, 1, 1, 1, I444, uint8_t, 1, 1, 1, 8)
 TESTPLANARTOP(I010, uint16_t, 2, 2, 2, I010, uint16_t, 2, 2, 2, 10)
 TESTPLANARTOP(I420, uint8_t, 1, 2, 2, I010, uint16_t, 2, 2, 2, 8)
 TESTPLANARTOP(I420, uint8_t, 1, 2, 2, I012, uint16_t, 2, 2, 2, 8)
-TESTPLANARTOP(H010, uint16_t, 2, 2, 2, H010, uint16_t, 2, 2, 2, 10)
-TESTPLANARTOP(H010, uint16_t, 2, 2, 2, H420, uint8_t, 1, 2, 2, 10)
-TESTPLANARTOP(H420, uint8_t, 1, 2, 2, H010, uint16_t, 2, 2, 2, 8)
-TESTPLANARTOP(H420, uint8_t, 1, 2, 2, H012, uint16_t, 2, 2, 2, 8)
+TESTPLANARTOP_MATRIX(H010, uint16_t, 2, 2, 2, H010, uint16_t, 2, 2, 2, 10)
+TESTPLANARTOP_MATRIX(H010, uint16_t, 2, 2, 2, H420, uint8_t, 1, 2, 2, 10)
+TESTPLANARTOP_MATRIX(H420, uint8_t, 1, 2, 2, H010, uint16_t, 2, 2, 2, 8)
+TESTPLANARTOP_MATRIX(H420, uint8_t, 1, 2, 2, H012, uint16_t, 2, 2, 2, 8)
 TESTPLANARTOP(J420, uint8_t, 1, 2, 2, I420, uint8_t, 1, 2, 2, 8)
 TESTPLANARTOP(I010, uint16_t, 2, 2, 2, I410, uint16_t, 2, 1, 1, 10)
 TESTPLANARTOP(I210, uint16_t, 2, 2, 1, I410, uint16_t, 2, 1, 1, 10)
@@ -212,12 +218,12 @@ TESTPLANARTOP(I210, uint16_t, 2, 2, 1, I010, uint16_t, 2, 2, 2, 10)
 TESTPLANARTOP(I412, uint16_t, 2, 1, 1, I212, uint16_t, 2, 2, 1, 12)
 TESTPLANARTOP(I412, uint16_t, 2, 1, 1, I012, uint16_t, 2, 2, 2, 12)
 TESTPLANARTOP(I212, uint16_t, 2, 2, 1, I012, uint16_t, 2, 2, 2, 12)
-TESTPLANARTOP(H410, uint16_t, 2, 1, 1, H210, uint16_t, 2, 2, 1, 10)
-TESTPLANARTOP(H410, uint16_t, 2, 1, 1, H010, uint16_t, 2, 2, 2, 10)
-TESTPLANARTOP(H210, uint16_t, 2, 2, 1, H010, uint16_t, 2, 2, 2, 10)
-TESTPLANARTOP(H412, uint16_t, 2, 1, 1, H212, uint16_t, 2, 2, 1, 12)
-TESTPLANARTOP(H412, uint16_t, 2, 1, 1, H012, uint16_t, 2, 2, 2, 12)
-TESTPLANARTOP(H212, uint16_t, 2, 2, 1, H012, uint16_t, 2, 2, 2, 12)
+TESTPLANARTOP_MATRIX(H410, uint16_t, 2, 1, 1, H210, uint16_t, 2, 2, 1, 10)
+TESTPLANARTOP_MATRIX(H410, uint16_t, 2, 1, 1, H010, uint16_t, 2, 2, 2, 10)
+TESTPLANARTOP_MATRIX(H210, uint16_t, 2, 2, 1, H010, uint16_t, 2, 2, 2, 10)
+TESTPLANARTOP_MATRIX(H412, uint16_t, 2, 1, 1, H212, uint16_t, 2, 2, 1, 12)
+TESTPLANARTOP_MATRIX(H412, uint16_t, 2, 1, 1, H012, uint16_t, 2, 2, 2, 12)
+TESTPLANARTOP_MATRIX(H212, uint16_t, 2, 2, 1, H012, uint16_t, 2, 2, 2, 12)
 TESTPLANARTOP(I010, uint16_t, 2, 2, 2, I420, uint8_t, 1, 2, 2, 10)
 TESTPLANARTOP(I210, uint16_t, 2, 2, 1, I420, uint8_t, 1, 2, 2, 10)
 TESTPLANARTOP(I210, uint16_t, 2, 2, 1, I422, uint8_t, 1, 2, 1, 10)
@@ -961,29 +967,36 @@ TESTBPTOBP(P010, uint16_t, 2, 2, 2, NV12, uint8_t, 1, 2, 2, 8, 1, 1)
                  benchmark_width_, _Opt, +, 0)
 #endif
 
+#define TESTATOPLANAR_MATRIX(FMT_A, BPP_A, YALIGN, FMT_PLANAR, SUBSAMP_X, \
+                             SUBSAMP_Y)                                   \
+  TESTATOPLANARI(FMT_A, BPP_A, YALIGN, FMT_PLANAR, SUBSAMP_X, SUBSAMP_Y,  \
+                 benchmark_width_, _Opt, +, 0)
+
 TESTATOPLANAR(ABGR, 4, 1, I420, 2, 2)
 TESTATOPLANAR(ARGB, 4, 1, I420, 2, 2)
 TESTATOPLANAR(ARGB, 4, 1, I422, 2, 1)
 TESTATOPLANAR(ARGB, 4, 1, I444, 1, 1)
-TESTATOPLANAR(ARGB, 4, 1, J420, 2, 2)
-TESTATOPLANAR(ARGB, 4, 1, J422, 2, 1)
-TESTATOPLANAR(ARGB, 4, 1, J444, 1, 1)
-TESTATOPLANAR(ABGR, 4, 1, J420, 2, 2)
-TESTATOPLANAR(ABGR, 4, 1, J422, 2, 1)
+TESTATOPLANAR_MATRIX(ARGB, 4, 1, J420, 2, 2)
+TESTATOPLANAR_MATRIX(ARGB, 4, 1, J422, 2, 1)
+TESTATOPLANAR_MATRIX(ARGB, 4, 1, J444, 1, 1)
+TESTATOPLANAR_MATRIX(ABGR, 4, 1, J420, 2, 2)
+TESTATOPLANAR_MATRIX(ABGR, 4, 1, J422, 2, 1)
 #ifdef LITTLE_ENDIAN_ONLY_TEST
-TESTATOPLANAR(ARGB4444, 2, 1, I420, 2, 2)
 TESTATOPLANAR(RGB565, 2, 1, I420, 2, 2)
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
+TESTATOPLANAR(ARGB4444, 2, 1, I420, 2, 2)
 TESTATOPLANAR(ARGB1555, 2, 1, I420, 2, 2)
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 #endif
 TESTATOPLANAR(BGRA, 4, 1, I420, 2, 2)
 TESTATOPLANAR(I400, 1, 1, I420, 2, 2)
-TESTATOPLANAR(J400, 1, 1, J420, 2, 2)
+TESTATOPLANAR_MATRIX(J400, 1, 1, J420, 2, 2)
 TESTATOPLANAR(RAW, 3, 1, I420, 2, 2)
 TESTATOPLANAR(RAW, 3, 1, I444, 1, 1)
-TESTATOPLANAR(RAW, 3, 1, J420, 2, 2)
-TESTATOPLANAR(RAW, 3, 1, J444, 1, 1)
+TESTATOPLANAR_MATRIX(RAW, 3, 1, J420, 2, 2)
+TESTATOPLANAR_MATRIX(RAW, 3, 1, J444, 1, 1)
 TESTATOPLANAR(RGB24, 3, 1, I420, 2, 2)
-TESTATOPLANAR(RGB24, 3, 1, J420, 2, 2)
+TESTATOPLANAR_MATRIX(RGB24, 3, 1, J420, 2, 2)
 TESTATOPLANAR(RGBA, 4, 1, I420, 2, 2)
 TESTATOPLANAR(AR30, 4, 1, I420, 2, 2)
 TESTATOPLANAR(AB30, 4, 1, I420, 2, 2)

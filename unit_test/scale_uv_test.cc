@@ -22,9 +22,8 @@ namespace libyuv {
 #define STRINGIZE(line) #line
 #define FILELINESTR(file, line) file ":" STRINGIZE(line)
 
-#if !defined(DISABLE_SLOW_TESTS) || defined(__x86_64__) || defined(__i386__)
-// SLOW TESTS are those that are unoptimized C code.
-// FULL TESTS are optimized but test many variations of the same code.
+#ifndef DISABLE_SLOW_TESTS
+// FULL TESTS test many variations of the same code.
 #define ENABLE_FULL_TESTS
 #endif
 
@@ -109,11 +108,19 @@ static int UVTestFilter(int src_width,
     ASSERT_EQ(0, diff);                                                      \
   }
 
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_FACTOR_LINEAR(name, nom, denom) \
+  TEST_FACTOR1(name, Linear, nom, denom)
+#else
+#define TEST_FACTOR_LINEAR(name, nom, denom)
+#endif
+
 #if defined(ENABLE_FULL_TESTS)
-// Test a scale factor with all 4 filters.  Expect exact for SIMD vs C.
+// Test a scale factor with None, Bilinear, and Box (plus Linear when
+// ENABLE_LINEAR_TESTS is defined).  Expect exact for SIMD vs C.
 #define TEST_FACTOR(name, nom, denom)      \
   TEST_FACTOR1(name, None, nom, denom)     \
-  TEST_FACTOR1(name, Linear, nom, denom)   \
+  TEST_FACTOR_LINEAR(name, nom, denom)     \
   TEST_FACTOR1(name, Bilinear, nom, denom) \
   TEST_FACTOR1(name, Box, nom, denom)
 #else
@@ -127,6 +134,10 @@ TEST_FACTOR(4, 1, 4)
 TEST_FACTOR(3by4, 3, 4)
 TEST_FACTOR(3by8, 3, 8)
 TEST_FACTOR(3, 1, 3)
+#if !defined(ENABLE_LINEAR_TESTS) && defined(ENABLE_FULL_TESTS)
+TEST_FACTOR1(2, Linear, 1, 2)
+#endif
+#undef TEST_FACTOR_LINEAR
 #undef TEST_FACTOR1
 #undef TEST_FACTOR
 #undef SX
@@ -147,26 +158,36 @@ TEST_FACTOR(3, 1, 3)
     ASSERT_LE(diff, max_diff);                                              \
   }
 
-#if defined(ENABLE_FULL_TESTS)
-/// Test scale to a specified size with all 4 filters.
-#define TEST_SCALETO(name, width, height)       \
-  TEST_SCALETO1(name, width, height, None, 0)   \
-  TEST_SCALETO1(name, width, height, Linear, 0) \
-  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_SCALETO_LINEAR(name, width, height) \
+  TEST_SCALETO1(name, width, height, Linear, 0)
 #else
-#define TEST_SCALETO(name, width, height) \
-  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#define TEST_SCALETO_LINEAR(name, width, height)
 #endif
 
-TEST_SCALETO(UVScale, 1, 1)
+#if defined(ENABLE_FULL_TESTS)
+#define TEST_SCALETO_FULL(name, width, height) \
+  TEST_SCALETO1(name, width, height, None, 0)  \
+  TEST_SCALETO_LINEAR(name, width, height)     \
+  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#else
+#define TEST_SCALETO_FULL(name, width, height) \
+  TEST_SCALETO1(name, width, height, Bilinear, 0)
+#endif
+#define TEST_SCALETO(name, width, height) \
+  TEST_SCALETO1(name, width, height, Bilinear, 0)
+
+TEST_SCALETO_FULL(UVScale, 1, 1)
 TEST_SCALETO(UVScale, 569, 480)
-TEST_SCALETO(UVScale, 640, 360)
+TEST_SCALETO_FULL(UVScale, 640, 360)
 #ifndef DISABLE_SLOW_TESTS
 TEST_SCALETO(UVScale, 256, 144) /* 128x72 * 2 */
 TEST_SCALETO(UVScale, 320, 240)
 TEST_SCALETO(UVScale, 1280, 720)
 TEST_SCALETO(UVScale, 1920, 1080)
 #endif  // DISABLE_SLOW_TESTS
+#undef TEST_SCALETO_LINEAR
+#undef TEST_SCALETO_FULL
 #undef TEST_SCALETO1
 #undef TEST_SCALETO
 
@@ -180,9 +201,10 @@ TEST_SCALETO(UVScale, 1920, 1080)
   }
 
 #if defined(ENABLE_FULL_TESTS)
-// Test scale with swapped width and height with all 3 filters.
 TEST_SCALESWAPXY1(UVScale, None, 0)
+#if defined(ENABLE_LINEAR_TESTS)
 TEST_SCALESWAPXY1(UVScale, Linear, 0)
+#endif
 TEST_SCALESWAPXY1(UVScale, Bilinear, 0)
 #else
 TEST_SCALESWAPXY1(UVScale, Bilinear, 0)
@@ -439,8 +461,8 @@ static int UVTestFilter_16(int src_width,
 
   int max_diff = 0;
   for (i = 0; i < dst_uv_samples; ++i) {
-    int abs_diff = Abs(static_cast<int>(dst_uv_c[i]) -
-                       static_cast<int>(dst_uv_opt[i]));
+    int abs_diff =
+        Abs(static_cast<int>(dst_uv_c[i]) - static_cast<int>(dst_uv_opt[i]));
     if (abs_diff > max_diff) {
       max_diff = abs_diff;
     }
@@ -465,10 +487,17 @@ static int UVTestFilter_16(int src_width,
     ASSERT_EQ(0, diff);                                                      \
   }
 
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_FACTOR_16_LINEAR(name, nom, denom) \
+  TEST_FACTOR1_16(name, Linear, nom, denom)
+#else
+#define TEST_FACTOR_16_LINEAR(name, nom, denom)
+#endif
+
 #if defined(ENABLE_FULL_TESTS)
 #define TEST_FACTOR_16(name, nom, denom)      \
   TEST_FACTOR1_16(name, None, nom, denom)     \
-  TEST_FACTOR1_16(name, Linear, nom, denom)   \
+  TEST_FACTOR_16_LINEAR(name, nom, denom)     \
   TEST_FACTOR1_16(name, Bilinear, nom, denom) \
   TEST_FACTOR1_16(name, Box, nom, denom)
 #else
@@ -481,6 +510,10 @@ TEST_FACTOR_16(4, 1, 4)
 TEST_FACTOR_16(3by4, 3, 4)
 TEST_FACTOR_16(3by8, 3, 8)
 TEST_FACTOR_16(3, 1, 3)
+#if !defined(ENABLE_LINEAR_TESTS) && defined(ENABLE_FULL_TESTS)
+TEST_FACTOR1_16(2, Linear, 1, 2)
+#endif
+#undef TEST_FACTOR_16_LINEAR
 #undef TEST_FACTOR1_16
 #undef TEST_FACTOR_16
 #undef SX
@@ -501,19 +534,30 @@ TEST_FACTOR_16(3, 1, 3)
     ASSERT_LE(diff, max_diff);                                                 \
   }
 
-#if defined(ENABLE_FULL_TESTS)
-#define TEST_SCALETO_16(name, width, height)       \
-  TEST_SCALETO1_16(name, width, height, None, 0)   \
-  TEST_SCALETO1_16(name, width, height, Linear, 0) \
-  TEST_SCALETO1_16(name, width, height, Bilinear, 0)
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_SCALETO_16_LINEAR(name, width, height) \
+  TEST_SCALETO1_16(name, width, height, Linear, 0)
 #else
-#define TEST_SCALETO_16(name, width, height) \
-  TEST_SCALETO1_16(name, width, height, Bilinear, 0)
+#define TEST_SCALETO_16_LINEAR(name, width, height)
 #endif
 
-TEST_SCALETO_16(UVScale_16, 1, 1)
+#if defined(ENABLE_FULL_TESTS)
+#define TEST_SCALETO_16_FULL(name, width, height) \
+  TEST_SCALETO1_16(name, width, height, None, 0)  \
+  TEST_SCALETO_16_LINEAR(name, width, height)     \
+  TEST_SCALETO1_16(name, width, height, Bilinear, 0)
+#else
+#define TEST_SCALETO_16_FULL(name, width, height) \
+  TEST_SCALETO1_16(name, width, height, Bilinear, 0)
+#endif
+#define TEST_SCALETO_16(name, width, height) \
+  TEST_SCALETO1_16(name, width, height, Bilinear, 0)
+
+TEST_SCALETO_16_FULL(UVScale_16, 1, 1)
 TEST_SCALETO_16(UVScale_16, 569, 480)
-TEST_SCALETO_16(UVScale_16, 640, 360)
+TEST_SCALETO_16_FULL(UVScale_16, 640, 360)
+#undef TEST_SCALETO_16_LINEAR
+#undef TEST_SCALETO_16_FULL
 #undef TEST_SCALETO1_16
 #undef TEST_SCALETO_16
 
@@ -564,19 +608,19 @@ static int UVTestAgainstPlanes_16(int src_width,
   }
 
   MaskCpuFlags(cpu_info);
-  int rc_uv = UVScale_16(src_uv, abs_src_width * 2, src_width, src_height,
-                         dst_uv, dst_width * 2, dst_width, dst_height,
-                         filtering);
+  int rc_uv =
+      UVScale_16(src_uv, abs_src_width * 2, src_width, src_height, dst_uv,
+                 dst_width * 2, dst_width, dst_height, filtering);
   int rc_u = ScalePlane_16(src_u, abs_src_width, src_width, src_height, dst_u,
                            dst_width, dst_width, dst_height, filtering);
   int rc_v = ScalePlane_16(src_v, abs_src_width, src_width, src_height, dst_v,
                            dst_width, dst_width, dst_height, filtering);
   int max_diff = (rc_uv != 0 || rc_u != 0 || rc_v != 0) ? 65536 : 0;
   for (int i = 0; i < dst_width * dst_height; ++i) {
-    int du = Abs(static_cast<int>(dst_uv[i * 2 + 0]) -
-                 static_cast<int>(dst_u[i]));
-    int dv = Abs(static_cast<int>(dst_uv[i * 2 + 1]) -
-                 static_cast<int>(dst_v[i]));
+    int du =
+        Abs(static_cast<int>(dst_uv[i * 2 + 0]) - static_cast<int>(dst_u[i]));
+    int dv =
+        Abs(static_cast<int>(dst_uv[i * 2 + 1]) - static_cast<int>(dst_v[i]));
     if (du > max_diff) {
       max_diff = du;
     }
@@ -594,16 +638,16 @@ static int UVTestAgainstPlanes_16(int src_width,
   return max_diff;
 }
 
-#define TEST_UVPLANE16(name, swidth, sheight, dwidth, dheight, filter,         \
-                       max_diff)                                               \
-  TEST_F(LibYUVScaleTest, UVScale_16_MatchesPlane_##name##_##filter) {         \
-    int diff_c = UVTestAgainstPlanes_16(swidth, sheight, dwidth, dheight,      \
-                                        kFilter##filter, disable_cpu_flags_);  \
-    ASSERT_LE(diff_c, max_diff);                                               \
-    int diff_opt = UVTestAgainstPlanes_16(swidth, sheight, dwidth, dheight,    \
-                                          kFilter##filter,                     \
-                                          benchmark_cpu_info_);                \
-    ASSERT_LE(diff_opt, max_diff);                                             \
+#define TEST_UVPLANE16(name, swidth, sheight, dwidth, dheight, filter,        \
+                       max_diff)                                              \
+  TEST_F(LibYUVScaleTest, UVScale_16_MatchesPlane_##name##_##filter) {        \
+    int diff_c = UVTestAgainstPlanes_16(swidth, sheight, dwidth, dheight,     \
+                                        kFilter##filter, disable_cpu_flags_); \
+    ASSERT_LE(diff_c, max_diff);                                              \
+    int diff_opt =                                                            \
+        UVTestAgainstPlanes_16(swidth, sheight, dwidth, dheight,              \
+                               kFilter##filter, benchmark_cpu_info_);         \
+    ASSERT_LE(diff_opt, max_diff);                                            \
   }
 
 TEST_UVPLANE16(By2, 480, 270, 240, 135, Box, 0)
@@ -641,9 +685,23 @@ TEST_F(LibYUVScaleTest, UVScale_16_DownBy2_LinearAveragesOddRows) {
   const int kDstHeight = 1;
   uint16_t src_uv[kSrcWidth * kSrcHeight * 2] = {
       // Row 0 (even row - must not be read):
-      60000, 60000, 60000, 60000, 60000, 60000, 60000, 60000,
+      60000,
+      60000,
+      60000,
+      60000,
+      60000,
+      60000,
+      60000,
+      60000,
       // Row 1 (odd row - horizontally averaged in pairs):
-      100,   1000,  300,   3000,  500,   5000,  900,   7000,
+      100,
+      1000,
+      300,
+      3000,
+      500,
+      5000,
+      900,
+      7000,
   };
   uint16_t dst_uv[kDstWidth * kDstHeight * 2] = {0};
 

@@ -4729,6 +4729,7 @@ int P410Scale(const uint16_t* src_y,
                    dst_width, dst_height, filtering, 0, 0);
 }
 
+#ifndef LIBYUV_DISABLE_LEGACY_API
 // Deprecated api
 LIBYUV_API
 int Scale(const uint8_t* src_y,
@@ -4753,6 +4754,7 @@ int Scale(const uint8_t* src_y,
                    dst_u, dst_stride_u, dst_v, dst_stride_v, dst_width,
                    dst_height, interpolate ? kFilterBox : kFilterNone);
 }
+#endif  // LIBYUV_DISABLE_LEGACY_API
 
 #ifdef __cplusplus
 }  // extern "C"

@@ -47,9 +47,8 @@
 #define LEAN_TESTS
 #endif
 
-#if !defined(DISABLE_SLOW_TESTS) || defined(__x86_64__) || defined(__i386__)
-// SLOW TESTS are those that are unoptimized C code.
-// FULL TESTS are optimized but test many variations of the same code.
+#ifndef DISABLE_SLOW_TESTS
+// FULL TESTS test many variations of the same code.
 #define ENABLE_FULL_TESTS
 #endif
 
@@ -380,11 +379,19 @@ static int TestPlaneFilter_16(int src_width,
     ASSERT_LE(diff, max_diff);                                               \
   }
 
-// Test a scale factor with all 4 filters.  Expect unfiltered to be exact, but
+// Test a scale factor with None, Bilinear, and Box (plus Linear when
+// ENABLE_LINEAR_TESTS is defined).  Expect unfiltered to be exact, but
 // filtering is different fixed point implementations for SSSE3, Neon and C.
+#if defined(ENABLE_LINEAR_TESTS)
+#define TEST_FACTOR_LINEAR(name, nom, denom, boxdiff) \
+  TEST_FACTOR1(name, Linear, nom, denom, boxdiff)
+#else
+#define TEST_FACTOR_LINEAR(name, nom, denom, boxdiff)
+#endif
+
 #define TEST_FACTOR(name, nom, denom, boxdiff)      \
   TEST_FACTOR1(name, None, nom, denom, 0)           \
-  TEST_FACTOR1(name, Linear, nom, denom, boxdiff)   \
+  TEST_FACTOR_LINEAR(name, nom, denom, boxdiff)     \
   TEST_FACTOR1(name, Bilinear, nom, denom, boxdiff) \
   TEST_FACTOR1(name, Box, nom, denom, boxdiff)
 
@@ -394,6 +401,10 @@ TEST_FACTOR(4, 1, 4, 0)
 TEST_FACTOR(3by4, 3, 4, 1)
 TEST_FACTOR(3by8, 3, 8, 1)
 TEST_FACTOR(3, 1, 3, 0)
+#if !defined(ENABLE_LINEAR_TESTS)
+TEST_FACTOR1(2, Linear, 1, 2, 0)
+#endif
+#undef TEST_FACTOR_LINEAR
 #undef TEST_FACTOR1
 #undef TEST_FACTOR
 #undef SX

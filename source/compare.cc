@@ -23,6 +23,8 @@
 #include "libyuv/row.h"
 #include "libyuv/video_common.h"
 
+#ifndef LIBYUV_DISABLE_COMPARE
+
 LIBYUV_OPTIMIZE_SIZE_BEGIN
 
 #ifdef __cplusplus
@@ -875,3 +877,5 @@ double I420Ssim(const uint8_t* src_y_a,
 #endif
 
 LIBYUV_OPTIMIZE_SIZE_END
+
+#endif  // LIBYUV_DISABLE_COMPARE

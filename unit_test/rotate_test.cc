@@ -15,7 +15,7 @@
 #include "libyuv/rotate.h"
 
 #if !defined(LIBYUV_USING_SHARED_LIBRARY) && !defined(COMPONENT_BUILD) && \
-    !defined(ENABLE_ROW_TESTS)
+    !defined(ENABLE_ROW_TESTS) && !defined(LIBYUV_DISABLE_LEGACY)
 #define ENABLE_ROW_TESTS
 #endif
 

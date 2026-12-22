@@ -7588,6 +7588,7 @@ int RGB565ToI420(const uint8_t* src_rgb565,
   }
   return 0;
 }
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 // Convert ARGB1555 to I420.
 LIBYUV_API
 int ARGB1555ToI420(const uint8_t* src_argb1555,
@@ -7890,6 +7891,8 @@ int ARGB4444ToI420(const uint8_t* src_argb4444,
   }
   return 0;
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
+
 // Convert RGB24 to J400.
 LIBYUV_API
 int RGB24ToJ400(const uint8_t* src_rgb24,

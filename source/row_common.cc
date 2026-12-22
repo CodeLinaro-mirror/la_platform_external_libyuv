@@ -54,15 +54,19 @@ static __inline int32_t clamp1023(int32_t v) {
   return (-(v >= 1023) | v) & 1023;
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 // clamp to max
 static __inline int32_t ClampMax(int32_t v, int32_t max) {
   return (-(v >= max) | v) & max;
 }
+#endif  // LIBYUV_DISABLE_AR64
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 static __inline uint32_t Abs(int32_t v) {
   int m = -(v < 0);
   return (v + m) ^ m;
 }
+#endif  // LIBYUV_DISABLE_EFFECTS
 #else   // USE_BRANCHLESS
 static __inline int32_t clamp0(int32_t v) {
   return (v < 0) ? 0 : v;
@@ -76,13 +80,17 @@ static __inline int32_t clamp1023(int32_t v) {
   return (v > 1023) ? 1023 : v;
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 static __inline int32_t ClampMax(int32_t v, int32_t max) {
   return (v > max) ? max : v;
 }
+#endif  // LIBYUV_DISABLE_AR64
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 static __inline uint32_t Abs(int32_t v) {
   return (v < 0) ? -v : v;
 }
+#endif  // LIBYUV_DISABLE_EFFECTS
 #endif  // USE_BRANCHLESS
 static __inline uint32_t Clamp(int32_t val) {
   int v = clamp0(val);
@@ -187,6 +195,7 @@ void RGB565ToARGBRow_C(const uint8_t* src_rgb565,
   }
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB1555ToARGBRow_C(const uint8_t* src_argb1555,
                          uint8_t* dst_argb,
                          int width) {
@@ -223,6 +232,7 @@ void ARGB4444ToARGBRow_C(const uint8_t* src_argb4444,
     src_argb4444 += 2;
   }
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 void AR30ToARGBRow_C(const uint8_t* src_ar30, uint8_t* dst_argb, int width) {
   int x;
@@ -359,6 +369,7 @@ void ARGBToRGB565DitherRow_C(const uint8_t* src_argb,
   }
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGBToARGB1555Row_C(const uint8_t* src_argb, uint8_t* dst_rgb, int width) {
   int x;
   for (x = 0; x < width - 1; x += 2) {
@@ -414,6 +425,7 @@ void ARGBToARGB4444Row_C(const uint8_t* src_argb, uint8_t* dst_rgb, int width) {
         STATIC_CAST(uint16_t, b0 | (g0 << 4) | (r0 << 8) | (a0 << 12));
   }
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 void ABGRToAR30Row_C(const uint8_t* src_abgr, uint8_t* dst_ar30, int width) {
   int x;
@@ -445,6 +457,7 @@ void ARGBToAR30Row_C(const uint8_t* src_argb, uint8_t* dst_ar30, int width) {
   }
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 void ARGBToAR64Row_C(const uint8_t* src_argb, uint16_t* dst_ar64, int width) {
   int x;
   for (x = 0; x < width; ++x) {
@@ -546,6 +559,7 @@ void AR64ShuffleRow_C(const uint8_t* src_ar64,
     dst_ar64 += 8;
   }
 }
+#endif  // LIBYUV_DISABLE_AR64
 // BT601 8 bit Y:
 // b 0.114 * 219 = 24.966  = 25
 // g 0.587 * 219 = 128.553 = 129
@@ -586,10 +600,12 @@ static __inline uint8_t RGBToV(uint8_t r, uint8_t g, uint8_t b) {
 // g -0.41869 * 256 = −107.18464 = -107
 // r  0.50000 * 256 = 128.0 = 128
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 // 8 bit
 static __inline uint8_t RGBToYJ(uint8_t r, uint8_t g, uint8_t b) {
   return (77 * r + 150 * g + 29 * b + 128) >> 8;
 }
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 static __inline uint8_t RGBToYMatrix(uint8_t b0,
                                      uint8_t b1,
@@ -699,6 +715,7 @@ void RGB565ToYRow_C(const uint8_t* src_rgb565, uint8_t* dst_y, int width) {
   }
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB1555ToYRow_C(const uint8_t* src_argb1555, uint8_t* dst_y, int width) {
   int x;
   for (x = 0; x < width; ++x) {
@@ -729,6 +746,7 @@ void ARGB4444ToYRow_C(const uint8_t* src_argb4444, uint8_t* dst_y, int width) {
     dst_y += 1;
   }
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 void RGB565ToUVRow_C(const uint8_t* src_rgb565,
                      int src_stride_rgb565,
@@ -803,6 +821,7 @@ void RGB565ToUVRow_C(const uint8_t* src_rgb565,
   }
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB1555ToUVRow_C(const uint8_t* src_argb1555,
                        int src_stride_argb1555,
                        uint8_t* dst_u,
@@ -944,7 +963,9 @@ void ARGB4444ToUVRow_C(const uint8_t* src_argb4444,
     dst_v[0] = RGBToV(ar, ag, ab);
   }
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 void ARGBGrayRow_C(const uint8_t* src_argb, uint8_t* dst_argb, int width) {
   int x;
   for (x = 0; x < width; ++x) {
@@ -1097,6 +1118,8 @@ void ARGBShadeRow_C(const uint8_t* src_argb,
 #undef REPEAT8
 #undef SHADE
 
+#endif  // LIBYUV_DISABLE_EFFECTS
+
 void ARGBMultiplyRow_C(const uint8_t* src_argb,
                        const uint8_t* src_argb1,
                        uint8_t* dst_argb,
@@ -1175,6 +1198,7 @@ void ARGBSubtractRow_C(const uint8_t* src_argb,
 }
 #undef SHADE
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 // Sobel functions which mimics SSSE3.
 void SobelXRow_C(const uint8_t* src_y0,
                  const uint8_t* src_y1,
@@ -1263,6 +1287,8 @@ void SobelXYRow_C(const uint8_t* src_sobelx,
     dst_argb += 4;
   }
 }
+
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 void J400ToARGBRow_C(const uint8_t* src_y, uint8_t* dst_argb, int width) {
   // Copy a Y to RGB.
@@ -2268,6 +2294,7 @@ void I422ToRGB24Row_C(const uint8_t* src_y,
   }
 }
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void I422ToARGB4444Row_C(const uint8_t* src_y,
                          const uint8_t* src_u,
                          const uint8_t* src_v,
@@ -2349,6 +2376,7 @@ void I422ToARGB1555Row_C(const uint8_t* src_y,
         STATIC_CAST(uint16_t, b0 | (g0 << 5) | (r0 << 10) | 0x8000);
   }
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 void I422ToRGB565Row_C(const uint8_t* src_y,
                        const uint8_t* src_u,
@@ -2918,6 +2946,7 @@ void MergeXR30Row_C(const uint16_t* src_r,
   }
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 void MergeAR64Row_C(const uint16_t* src_r,
                     const uint16_t* src_g,
                     const uint16_t* src_b,
@@ -2997,6 +3026,7 @@ void MergeXRGB16To8Row_C(const uint16_t* src_r,
     dst_argb += 4;
   }
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 void SplitXRGBRow_C(const uint8_t* src_argb,
                     uint8_t* dst_r,
@@ -3561,6 +3591,7 @@ void ARGBUnattenuateRow_C(const uint8_t* src_argb,
   }
 }
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 void ComputeCumulativeSumRow_C(const uint8_t* row,
                                int32_t* cumsum,
                                const int32_t* previous_cumsum,
@@ -3608,6 +3639,8 @@ void CumulativeSumToAverageRow_C(const int32_t* tl,
     u_bl += 4;
   }
 }
+
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 // Blend 2 rows into 1.
 void HalfRow_C(const uint8_t* src_uv,
@@ -4059,6 +4092,7 @@ void I422ToUYVYRow_C(const uint8_t* src_y,
   }
 }
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 void ARGBPolynomialRow_C(const uint8_t* src_argb,
                          uint8_t* dst_argb,
                          const float* poly,
@@ -4098,6 +4132,7 @@ void ARGBPolynomialRow_C(const uint8_t* src_argb,
     dst_argb += 4;
   }
 }
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 // Samples assumed to be unsigned in low 9, 10 or 12 bits.  Scale factor
 // adjust the source integer range to the half float range desired.
@@ -4142,6 +4177,7 @@ void ByteToFloatRow_C(const uint8_t* src, float* dst, float scale, int width) {
   }
 }
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 void ARGBLumaColorTableRow_C(const uint8_t* src_argb,
                              uint8_t* dst_argb,
                              int width,
@@ -4197,6 +4233,8 @@ void ARGBLumaColorTableRow_C(const uint8_t* src_argb,
     dst_argb[3] = a0;
   }
 }
+
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 void ARGBCopyAlphaRow_C(const uint8_t* src, uint8_t* dst, int width) {
   int i;
@@ -4585,6 +4623,7 @@ void NV12ToRGB565Row_AVX2(const uint8_t* src_y,
 }
 #endif
 
+#ifndef LIBYUV_DISABLE_EFFECTS
 void GaussRow_C(const uint32_t* src, uint16_t* dst, int width) {
   int i;
   for (i = 0; i < width; ++i) {
@@ -4631,6 +4670,8 @@ void GaussCol_F32_C(const float* src0,
     *dst++ = *src0++ + *src1++ * 4 + *src2++ * 6 + *src3++ * 4 + *src4++;
   }
 }
+
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 // Convert biplanar NV21 to packed YUV24
 void NV21ToYUV24Row_C(const uint8_t* src_y,
@@ -5055,6 +5096,7 @@ void RGB565ToUVMatrixRow_NEON(const uint8_t* src_rgb565,
 }
 #endif
 
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB1555ToYMatrixRow_C(const uint8_t* src_argb1555,
                             uint8_t* dst_y,
                             int width,
@@ -5124,6 +5166,7 @@ void ARGB4444ToUVMatrixRow_C(const uint8_t* src_argb4444,
     width -= twidth;
   }
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 
 #if defined(HAS_ARGBTOYMATRIXROW_AVX2)
 #if defined(HAS_ARGB1555TOARGBROW_AVX2)
@@ -5351,22 +5394,26 @@ void RGB565ToYRow_WASMSIMD(const uint8_t* src_rgb565,
 
 #if defined(HAS_ARGB1555TOYROW_WASMSIMD) && \
     defined(HAS_ARGB1555TOYMATRIXROW_WASMSIMD)
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB1555ToYRow_WASMSIMD(const uint8_t* src_argb1555,
                              uint8_t* dst_y,
                              int width) {
   ARGB1555ToYMatrixRow_WASMSIMD(src_argb1555, dst_y, width,
                                 &kArgbI601Constants);
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 #endif
 
 #if defined(HAS_ARGB4444TOYROW_WASMSIMD) && \
     defined(HAS_ARGB4444TOYMATRIXROW_WASMSIMD)
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB4444ToYRow_WASMSIMD(const uint8_t* src_argb4444,
                              uint8_t* dst_y,
                              int width) {
   ARGB4444ToYMatrixRow_WASMSIMD(src_argb4444, dst_y, width,
                                 &kArgbI601Constants);
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 #endif
 
 #if defined(HAS_RGB565TOUVROW_WASMSIMD) && \
@@ -5383,6 +5430,7 @@ void RGB565ToUVRow_WASMSIMD(const uint8_t* src_rgb565,
 
 #if defined(HAS_ARGB1555TOUVROW_WASMSIMD) && \
     defined(HAS_ARGB1555TOUVMATRIXROW_WASMSIMD)
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB1555ToUVRow_WASMSIMD(const uint8_t* src_argb1555,
                               int src_stride_argb1555,
                               uint8_t* dst_u,
@@ -5391,10 +5439,12 @@ void ARGB1555ToUVRow_WASMSIMD(const uint8_t* src_argb1555,
   ARGB1555ToUVMatrixRow_WASMSIMD(src_argb1555, src_stride_argb1555, dst_u,
                                  dst_v, width, &kArgbI601Constants);
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 #endif
 
 #if defined(HAS_ARGB4444TOUVROW_WASMSIMD) && \
     defined(HAS_ARGB4444TOUVMATRIXROW_WASMSIMD)
+#ifndef LIBYUV_DISABLE_ARGB1555_4444
 void ARGB4444ToUVRow_WASMSIMD(const uint8_t* src_argb4444,
                               int src_stride_argb4444,
                               uint8_t* dst_u,
@@ -5403,6 +5453,7 @@ void ARGB4444ToUVRow_WASMSIMD(const uint8_t* src_argb4444,
   ARGB4444ToUVMatrixRow_WASMSIMD(src_argb4444, src_stride_argb4444, dst_u,
                                  dst_v, width, &kArgbI601Constants);
 }
+#endif  // LIBYUV_DISABLE_ARGB1555_4444
 #endif
 
 #if defined(HAS_ARGBTOYMATRIXROW_LSX) && defined(HAS_RGB565TOARGBROW_LSX)

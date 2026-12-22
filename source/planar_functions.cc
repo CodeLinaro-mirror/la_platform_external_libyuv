@@ -2831,6 +2831,7 @@ void MergeXR30Plane(const uint16_t* src_r,
   }
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 LIBYUV_NOINLINE
 static void MergeAR64PlaneAlpha(const uint16_t* src_r,
                                 int src_stride_r,
@@ -3295,6 +3296,7 @@ void MergeARGB16To8Plane(const uint16_t* src_r,
                              dst_stride_argb, width, height, depth);
   }
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 // Convert YUY2 to I422.
 LIBYUV_API
@@ -6244,6 +6246,7 @@ int ARGBUnattenuate(const uint8_t* src_argb,
 }
 
 // Convert ARGB to Grayed ARGB.
+#ifndef LIBYUV_DISABLE_EFFECTS
 LIBYUV_API
 int ARGBGrayTo(const uint8_t* src_argb,
                int src_stride_argb,
@@ -7246,6 +7249,8 @@ int ARGBShade(const uint8_t* src_argb,
   return 0;
 }
 
+#endif  // LIBYUV_DISABLE_EFFECTS
+
 // Interpolate 2 planes by specified amount (0 to 255).
 LIBYUV_API
 int InterpolatePlane(const uint8_t* src0,
@@ -7636,6 +7641,7 @@ int ARGBShuffle(const uint8_t* src_argb,
   return 0;
 }
 
+#ifndef LIBYUV_DISABLE_AR64
 // Shuffle AR64 channel order.  e.g. AR64 to AB64.
 LIBYUV_API
 int AR64Shuffle(const uint16_t* src_ar64,
@@ -7755,6 +7761,7 @@ int AR64Shuffle(const uint16_t* src_ar64,
   }
   return 0;
 }
+#endif  // LIBYUV_DISABLE_AR64
 
 // Gauss blur a float plane using Gaussian 5x5 filter with
 // coefficients of 1, 4, 6, 4, 1.
@@ -7762,6 +7769,7 @@ int AR64Shuffle(const uint16_t* src_ar64,
 // pixels from the source.
 // Source edges are clamped.
 // Edge is 2 pixels on each side, and interior is multiple of 4.
+#ifndef LIBYUV_DISABLE_EFFECTS
 LIBYUV_API
 int GaussPlane_F32(const float* src,
                    int src_stride,
@@ -8432,6 +8440,8 @@ int ARGBPolynomial(const uint8_t* src_argb,
   return 0;
 }
 
+#endif  // LIBYUV_DISABLE_EFFECTS
+
 // Convert plane of 16 bit shorts to half floats.
 // Source values are multiplied by scale before storing as half float.
 LIBYUV_API
@@ -8623,6 +8633,7 @@ int ByteToFloat(const uint8_t* src_y, float* dst_y, float scale, int width) {
 }
 
 // Apply a lumacolortable to each ARGB pixel.
+#ifndef LIBYUV_DISABLE_EFFECTS
 LIBYUV_API
 int ARGBLumaColorTable(const uint8_t* src_argb,
                        int src_stride_argb,
@@ -8704,6 +8715,8 @@ int ARGBLumaColorTable(const uint8_t* src_argb,
   }
   return 0;
 }
+
+#endif  // LIBYUV_DISABLE_EFFECTS
 
 // Copy Alpha from one ARGB image to another.
 LIBYUV_API
