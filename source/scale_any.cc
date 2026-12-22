@@ -931,6 +931,14 @@ SDANY16(ScaleRowDown4Box_16_Any_SSE2,
         4,
         3)
 #endif
+#ifdef HAS_SCALEROWDOWN4BOX_AVXVNNI
+SDANY(ScaleRowDown4Box_Any_AVXVNNI,
+      ScaleRowDown4Box_AVXVNNI,
+      ScaleRowDown4Box_C,
+      4,
+      1,
+      15)
+#endif
 #ifdef HAS_SCALEROWDOWN4BOX_NEON_DOTPROD
 SDANY(ScaleRowDown4Box_Any_NEON_DotProd,
       ScaleRowDown4Box_NEON_DotProd,
@@ -950,6 +958,14 @@ SDANY(ScaleARGBRowDown4Box_Any_SSE2,
 #ifdef HAS_SCALEARGBROWDOWN4BOX_AVX2
 SDANY(ScaleARGBRowDown4Box_Any_AVX2,
       ScaleARGBRowDown4Box_AVX2,
+      ScaleARGBRowDown4Box_C,
+      4,
+      4,
+      3)
+#endif
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVXVNNI
+SDANY(ScaleARGBRowDown4Box_Any_AVXVNNI,
+      ScaleARGBRowDown4Box_AVXVNNI,
       ScaleARGBRowDown4Box_C,
       4,
       4,
@@ -998,6 +1014,14 @@ SDANY(ScaleUVRowDown4Box_Any_SSE2,
 #ifdef HAS_SCALEUVROWDOWN4BOX_AVX2
 SDANY(ScaleUVRowDown4Box_Any_AVX2,
       ScaleUVRowDown4Box_AVX2,
+      ScaleUVRowDown4Box_C,
+      4,
+      2,
+      7)
+#endif
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVXVNNI
+SDANY(ScaleUVRowDown4Box_Any_AVXVNNI,
+      ScaleUVRowDown4Box_AVXVNNI,
       ScaleUVRowDown4Box_C,
       4,
       2,

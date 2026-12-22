@@ -945,10 +945,13 @@ static int PxxxTestFilter(int src_width,
   MemRandomize(src_y, src_y_plane_size * 2);
   MemRandomize(src_uv, src_uv_plane_size * 2);
   for (i = 0; i < src_y_plane_size; ++i) {
-    p_src_y[i] = static_cast<uint16_t>(p_src_y[i] & 0xffc0);
+    // Replicate top 6 bits into the low 6 bits (e.g. 0x3ff -> 0xffff).
+    p_src_y[i] =
+        static_cast<uint16_t>((p_src_y[i] & 0xffc0) | (p_src_y[i] >> 10));
   }
   for (i = 0; i < src_uv_plane_size; ++i) {
-    p_src_uv[i] = static_cast<uint16_t>(p_src_uv[i] & 0xffc0);
+    p_src_uv[i] =
+        static_cast<uint16_t>((p_src_uv[i] & 0xffc0) | (p_src_uv[i] >> 10));
   }
 
   int dst_width_uv = subsample_x ? ((dst_width + 1) >> 1) : dst_width;
@@ -996,11 +999,7 @@ static int PxxxTestFilter(int src_width,
     for (j = 0; j < dst_width; ++j) {
       uint16_t c = p_dst_y_c[(i * dst_stride_y) + j];
       uint16_t opt = p_dst_y_opt[(i * dst_stride_y) + j];
-      // Scaled output is converted back to canonical 10-bit MSB.
-      if ((c & 0x3f) || (opt & 0x3f)) {
-        max_diff = 999;
-      }
-      int abs_diff = Abs((c >> 6) - (opt >> 6));
+      int abs_diff = Abs(static_cast<int>(c) - static_cast<int>(opt));
       if (abs_diff > max_diff) {
         max_diff = abs_diff;
       }
@@ -1010,11 +1009,7 @@ static int PxxxTestFilter(int src_width,
     for (j = 0; j < (dst_width_uv * 2); ++j) {
       uint16_t c = p_dst_uv_c[(i * dst_stride_uv) + j];
       uint16_t opt = p_dst_uv_opt[(i * dst_stride_uv) + j];
-      // MergeUVPlane_16 depth=10 must produce canonical 10-bit MSB samples.
-      if ((c & 0x3f) || (opt & 0x3f)) {
-        max_diff = 999;
-      }
-      int abs_diff = Abs((c >> 6) - (opt >> 6));
+      int abs_diff = Abs(static_cast<int>(c) - static_cast<int>(opt));
       if (abs_diff > max_diff) {
         max_diff = abs_diff;
       }
@@ -1563,7 +1558,7 @@ TEST_F(LibYUVScaleTest, ScalePlaneDown2_16_UnalignedWidths) {
   }
 }
 
-TEST_F(LibYUVScaleTest, P010Scale_MatchesReferenceAndCanonicalMSB) {
+TEST_F(LibYUVScaleTest, P010Scale_MatchesReference) {
   static const struct {
     int src_w, src_h, dst_w, dst_h;
     FilterMode f;
@@ -1611,9 +1606,8 @@ TEST_F(LibYUVScaleTest, P010Scale_MatchesReferenceAndCanonicalMSB) {
     align_buffer_page_end(dst_uv_c8, dst_uv_w * dst_uv_h * 4);
     align_buffer_page_end(dst_y_opt8, c.dst_w * c.dst_h * 2);
     align_buffer_page_end(dst_uv_opt8, dst_uv_w * dst_uv_h * 4);
-    align_buffer_page_end(ref_y_lsb8, c.src_w * abs_sh * 2);
-    align_buffer_page_end(ref_u_lsb8, src_uv_w * src_uv_h * 2);
-    align_buffer_page_end(ref_v_lsb8, src_uv_w * src_uv_h * 2);
+    align_buffer_page_end(ref_u8, src_uv_w * src_uv_h * 2);
+    align_buffer_page_end(ref_v8, src_uv_w * src_uv_h * 2);
     align_buffer_page_end(ref_dy8, c.dst_w * c.dst_h * 2);
     align_buffer_page_end(ref_du8, dst_uv_w * dst_uv_h * 2);
     align_buffer_page_end(ref_dv8, dst_uv_w * dst_uv_h * 2);
@@ -1625,45 +1619,36 @@ TEST_F(LibYUVScaleTest, P010Scale_MatchesReferenceAndCanonicalMSB) {
     uint16_t* dst_uv_c = reinterpret_cast<uint16_t*>(dst_uv_c8);
     uint16_t* dst_y_opt = reinterpret_cast<uint16_t*>(dst_y_opt8);
     uint16_t* dst_uv_opt = reinterpret_cast<uint16_t*>(dst_uv_opt8);
-    uint16_t* ref_y_lsb = reinterpret_cast<uint16_t*>(ref_y_lsb8);
-    uint16_t* ref_u_lsb = reinterpret_cast<uint16_t*>(ref_u_lsb8);
-    uint16_t* ref_v_lsb = reinterpret_cast<uint16_t*>(ref_v_lsb8);
+    uint16_t* ref_u = reinterpret_cast<uint16_t*>(ref_u8);
+    uint16_t* ref_v = reinterpret_cast<uint16_t*>(ref_v8);
     uint16_t* ref_dy = reinterpret_cast<uint16_t*>(ref_dy8);
     uint16_t* ref_du = reinterpret_cast<uint16_t*>(ref_du8);
     uint16_t* ref_dv = reinterpret_cast<uint16_t*>(ref_dv8);
     uint16_t* ref_duv = reinterpret_cast<uint16_t*>(ref_duv8);
 
+    // Exercise full 16-bit range (including replicated MSB low bits).
     MemRandomize(src_y8, c.src_w * abs_sh * 2);
     MemRandomize(src_uv8, src_uv_w * src_uv_h * 4);
-    for (int i = 0; i < c.src_w * abs_sh; ++i) {
-      src_y[i] &= 0xffc0u;
-    }
-    for (int i = 0; i < src_uv_w * src_uv_h * 2; ++i) {
-      src_uv[i] &= 0xffc0u;
-    }
 
-    // Reference: convert to 10-bit LSB planes, I420Scale_16, convert back.
+    // Reference: split UV at full 16-bit depth, I420Scale_16, merge back.
     MaskCpuFlags(disable_cpu_flags_);
     if (c.src_h < 0) {
-      ConvertToLSBPlane_16(src_y + (abs_sh - 1) * c.src_w, -c.src_w, ref_y_lsb,
-                           c.src_w, c.src_w, abs_sh, 10);
       SplitUVPlane_16(src_uv + (src_uv_h - 1) * src_uv_w * 2, -src_uv_w * 2,
-                      ref_u_lsb, src_uv_w, ref_v_lsb, src_uv_w, src_uv_w,
-                      src_uv_h, 10);
+                      ref_u, src_uv_w, ref_v, src_uv_w, src_uv_w, src_uv_h, 16);
+      ASSERT_EQ(0, I420Scale_16(src_y + (abs_sh - 1) * c.src_w, -c.src_w, ref_u,
+                                src_uv_w, ref_v, src_uv_w, c.src_w, abs_sh,
+                                ref_dy, c.dst_w, ref_du, dst_uv_w, ref_dv,
+                                dst_uv_w, c.dst_w, c.dst_h, c.f));
     } else {
-      ConvertToLSBPlane_16(src_y, c.src_w, ref_y_lsb, c.src_w, c.src_w, abs_sh,
-                           10);
-      SplitUVPlane_16(src_uv, src_uv_w * 2, ref_u_lsb, src_uv_w, ref_v_lsb,
-                      src_uv_w, src_uv_w, src_uv_h, 10);
+      SplitUVPlane_16(src_uv, src_uv_w * 2, ref_u, src_uv_w, ref_v, src_uv_w,
+                      src_uv_w, src_uv_h, 16);
+      ASSERT_EQ(0,
+                I420Scale_16(src_y, c.src_w, ref_u, src_uv_w, ref_v, src_uv_w,
+                             c.src_w, abs_sh, ref_dy, c.dst_w, ref_du, dst_uv_w,
+                             ref_dv, dst_uv_w, c.dst_w, c.dst_h, c.f));
     }
-    ASSERT_EQ(0,
-              I420Scale_16(ref_y_lsb, c.src_w, ref_u_lsb, src_uv_w, ref_v_lsb,
-                           src_uv_w, c.src_w, abs_sh, ref_dy, c.dst_w, ref_du,
-                           dst_uv_w, ref_dv, dst_uv_w, c.dst_w, c.dst_h, c.f));
-    ConvertToMSBPlane_16(ref_dy, c.dst_w, ref_dy, c.dst_w, c.dst_w, c.dst_h,
-                         10);
     MergeUVPlane_16(ref_du, dst_uv_w, ref_dv, dst_uv_w, ref_duv, dst_uv_w * 2,
-                    dst_uv_w, dst_uv_h, 10);
+                    dst_uv_w, dst_uv_h, 16);
 
     ASSERT_EQ(0, P010Scale(src_y, c.src_w, src_uv, src_uv_w * 2, c.src_w,
                            c.src_h, dst_y_c, c.dst_w, dst_uv_c, dst_uv_w * 2,
@@ -1674,25 +1659,25 @@ TEST_F(LibYUVScaleTest, P010Scale_MatchesReferenceAndCanonicalMSB) {
                            dst_uv_w * 2, c.dst_w, c.dst_h, c.f));
 
     for (int i = 0; i < c.dst_w * c.dst_h; ++i) {
-      ASSERT_EQ(0u, dst_y_c[i] & 0x3fu);
-      ASSERT_EQ(0u, dst_y_opt[i] & 0x3fu);
       ASSERT_EQ(dst_y_c[i], dst_y_opt[i])
           << "Y C vs OPT " << c.src_w << "x" << c.src_h << "->" << c.dst_w
           << "x" << c.dst_h << " f=" << c.f << " i=" << i;
       if (c.max_ref_diff >= 0) {
-        ASSERT_LE(Abs((dst_y_opt[i] >> 6) - (ref_dy[i] >> 6)), c.max_ref_diff)
+        ASSERT_LE(
+            Abs(static_cast<int>(dst_y_opt[i]) - static_cast<int>(ref_dy[i])),
+            c.max_ref_diff)
             << "Y vs ref " << c.src_w << "x" << c.src_h << "->" << c.dst_w
             << "x" << c.dst_h << " f=" << c.f << " i=" << i;
       }
     }
     for (int i = 0; i < dst_uv_w * dst_uv_h * 2; ++i) {
-      ASSERT_EQ(0u, dst_uv_c[i] & 0x3fu);
-      ASSERT_EQ(0u, dst_uv_opt[i] & 0x3fu);
       ASSERT_EQ(dst_uv_c[i], dst_uv_opt[i])
           << "UV C vs OPT " << c.src_w << "x" << c.src_h << "->" << c.dst_w
           << "x" << c.dst_h << " f=" << c.f << " i=" << i;
       if (c.max_ref_diff >= 0) {
-        ASSERT_LE(Abs((dst_uv_opt[i] >> 6) - (ref_duv[i] >> 6)), c.max_ref_diff)
+        ASSERT_LE(
+            Abs(static_cast<int>(dst_uv_opt[i]) - static_cast<int>(ref_duv[i])),
+            c.max_ref_diff)
             << "UV vs ref " << c.src_w << "x" << c.src_h << "->" << c.dst_w
             << "x" << c.dst_h << " f=" << c.f << " i=" << i;
       }
@@ -1704,14 +1689,59 @@ TEST_F(LibYUVScaleTest, P010Scale_MatchesReferenceAndCanonicalMSB) {
     free_aligned_buffer_page_end(dst_uv_c8);
     free_aligned_buffer_page_end(dst_y_opt8);
     free_aligned_buffer_page_end(dst_uv_opt8);
-    free_aligned_buffer_page_end(ref_y_lsb8);
-    free_aligned_buffer_page_end(ref_u_lsb8);
-    free_aligned_buffer_page_end(ref_v_lsb8);
+    free_aligned_buffer_page_end(ref_u8);
+    free_aligned_buffer_page_end(ref_v8);
     free_aligned_buffer_page_end(ref_dy8);
     free_aligned_buffer_page_end(ref_du8);
     free_aligned_buffer_page_end(ref_dv8);
     free_aligned_buffer_page_end(ref_duv8);
   }
+}
+
+TEST_F(LibYUVScaleTest, P010ScaleDownBy4_PreservesFullWhite) {
+  const int src_w = 256, src_h = 128;
+  const int dst_w = 64, dst_h = 32;
+  const int src_uv_w = src_w / 2, src_uv_h = src_h / 2;
+  const int dst_uv_w = dst_w / 2, dst_uv_h = dst_h / 2;
+  const uint16_t kValues[] = {0xffffu, 0xffc0u};
+  align_buffer_page_end(src_y8, src_w * src_h * 2);
+  align_buffer_page_end(src_uv8, src_uv_w * src_uv_h * 4);
+  align_buffer_page_end(dst_y8, dst_w * dst_h * 2);
+  align_buffer_page_end(dst_uv8, dst_uv_w * dst_uv_h * 4);
+  uint16_t* src_y = reinterpret_cast<uint16_t*>(src_y8);
+  uint16_t* src_uv = reinterpret_cast<uint16_t*>(src_uv8);
+  uint16_t* dst_y = reinterpret_cast<uint16_t*>(dst_y8);
+  uint16_t* dst_uv = reinterpret_cast<uint16_t*>(dst_uv8);
+
+  for (uint16_t val : kValues) {
+    for (int i = 0; i < src_w * src_h; ++i) {
+      src_y[i] = val;
+    }
+    for (int i = 0; i < src_uv_w * src_uv_h * 2; ++i) {
+      src_uv[i] = val;
+    }
+    for (FilterMode f :
+         {kFilterNone, kFilterLinear, kFilterBilinear, kFilterBox}) {
+      MaskCpuFlags(benchmark_cpu_info_);
+      ASSERT_EQ(
+          0, P010Scale(src_y, src_w, src_uv, src_uv_w * 2, src_w, src_h, dst_y,
+                       dst_w, dst_uv, dst_uv_w * 2, dst_w, dst_h, f));
+      for (int i = 0; i < dst_w * dst_h; ++i) {
+        ASSERT_EQ(val, dst_y[i]) << "Y val=" << val << " f=" << f << " i=" << i;
+        ASSERT_EQ(0xffc0u, dst_y[i] & 0xffc0u);
+      }
+      for (int i = 0; i < dst_uv_w * dst_uv_h * 2; ++i) {
+        ASSERT_EQ(val, dst_uv[i])
+            << "UV val=" << val << " f=" << f << " i=" << i;
+        ASSERT_EQ(0xffc0u, dst_uv[i] & 0xffc0u);
+      }
+    }
+  }
+
+  free_aligned_buffer_page_end(src_y8);
+  free_aligned_buffer_page_end(src_uv8);
+  free_aligned_buffer_page_end(dst_y8);
+  free_aligned_buffer_page_end(dst_uv8);
 }
 
 TEST_F(LibYUVScaleTest, ScaleFilterCols_16_Exact) {
@@ -1855,11 +1885,9 @@ TEST_F(LibYUVScaleTest, P010Scale1080pTo720p_Bilinear) {
   }
 
   for (int i = 0; i < dst_w * dst_h; ++i) {
-    ASSERT_EQ(0u, dst_y_opt[i] & 0x3fu);
     ASSERT_EQ(dst_y_c[i], dst_y_opt[i]) << "Y mismatch at " << i;
   }
   for (int i = 0; i < dst_uv_w * dst_uv_h * 2; ++i) {
-    ASSERT_EQ(0u, dst_uv_opt[i] & 0x3fu);
     ASSERT_EQ(dst_uv_c[i], dst_uv_opt[i]) << "UV mismatch at " << i;
   }
 

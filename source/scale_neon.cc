@@ -164,12 +164,13 @@ void ScaleRowDown4Box_NEON(const uint8_t* src_ptr,
   const uint8_t* src_ptr2 = src_ptr + src_stride * 2;
   const uint8_t* src_ptr3 = src_ptr + src_stride * 3;
   asm volatile(
-      "1:          \n"
-      "vld1.8      {q0, q1}, [%0]!               \n"  // load up 32x4
+      "subs        %2, %2, #16                   \n"
+      "blt         2f                            \n"
+      "1:                                        \n"
+      "vld1.8      {q0, q1}, [%0]!               \n"  // first 32x4
       "vld1.8      {q2, q3}, [%3]!               \n"
       "vld1.8      {q8, q9}, [%4]!               \n"
       "vld1.8      {q10, q11}, [%5]!             \n"
-      "subs        %2, %2, #8                    \n"
       "vpaddl.u8   q0, q0                        \n"
       "vpaddl.u8   q1, q1                        \n"
       "vpaddl.u8   q8, q8                        \n"
@@ -182,9 +183,53 @@ void ScaleRowDown4Box_NEON(const uint8_t* src_ptr,
       "vadd.u16    q1, q1, q9                    \n"
       "vpadd.u16   d0, d0, d1                    \n"
       "vpadd.u16   d1, d2, d3                    \n"
-      "vrshrn.u16  d0, q0, #4                    \n"  // divide by 16 w/rounding
+      "vrshrn.u16  d24, q0, #4                   \n"
+      "vld1.8      {q0, q1}, [%0]!               \n"  // second 32x4 (64B/row)
+      "vld1.8      {q2, q3}, [%3]!               \n"
+      "vld1.8      {q8, q9}, [%4]!               \n"
+      "vld1.8      {q10, q11}, [%5]!             \n"
+      "pld         [%0, #448]                    \n"
+      "vpaddl.u8   q0, q0                        \n"
+      "vpaddl.u8   q1, q1                        \n"
+      "pld         [%3, #448]                    \n"
+      "vpaddl.u8   q8, q8                        \n"
+      "vpaddl.u8   q9, q9                        \n"
+      "pld         [%4, #448]                    \n"
+      "vpadal.u8   q0, q2                        \n"
+      "vpadal.u8   q1, q3                        \n"
+      "pld         [%5, #448]                    \n"
+      "vpadal.u8   q8, q10                       \n"
+      "vpadal.u8   q9, q11                       \n"
+      "vadd.u16    q0, q0, q8                    \n"
+      "vadd.u16    q1, q1, q9                    \n"
+      "vpadd.u16   d0, d0, d1                    \n"
+      "vpadd.u16   d1, d2, d3                    \n"
+      "vrshrn.u16  d25, q0, #4                   \n"
+      "subs        %2, %2, #16                   \n"
+      "vst1.8      {q12}, [%1]!                  \n"
+      "bge         1b                            \n"
+      "2:                                        \n"
+      "adds        %2, %2, #8                    \n"
+      "blt         3f                            \n"
+      "vld1.8      {q0, q1}, [%0]!               \n"
+      "vld1.8      {q2, q3}, [%3]!               \n"
+      "vld1.8      {q8, q9}, [%4]!               \n"
+      "vld1.8      {q10, q11}, [%5]!             \n"
+      "vpaddl.u8   q0, q0                        \n"
+      "vpaddl.u8   q1, q1                        \n"
+      "vpaddl.u8   q8, q8                        \n"
+      "vpaddl.u8   q9, q9                        \n"
+      "vpadal.u8   q0, q2                        \n"
+      "vpadal.u8   q1, q3                        \n"
+      "vpadal.u8   q8, q10                       \n"
+      "vpadal.u8   q9, q11                       \n"
+      "vadd.u16    q0, q0, q8                    \n"
+      "vadd.u16    q1, q1, q9                    \n"
+      "vpadd.u16   d0, d0, d1                    \n"
+      "vpadd.u16   d1, d2, d3                    \n"
+      "vrshrn.u16  d0, q0, #4                    \n"
       "vst1.8      {d0}, [%1]!                   \n"
-      "bgt         1b                            \n"
+      "3:                                        \n"
       : "+r"(src_ptr),    // %0
         "+r"(dst_ptr),    // %1
         "+r"(dst_width),  // %2
@@ -192,7 +237,8 @@ void ScaleRowDown4Box_NEON(const uint8_t* src_ptr,
         "+r"(src_ptr2),   // %4
         "+r"(src_ptr3)    // %5
       :
-      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q10", "q11");
+      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q10", "q11",
+        "q12");
 }
 
 // Down scale from 4 to 3 pixels. Use the neon multilane read/write
@@ -1677,12 +1723,57 @@ void ScaleRowDown4Box_16_NEON(const uint16_t* src_ptr,
   const uint16_t* src_ptr2 = src_ptr + src_stride * 2;
   const uint16_t* src_ptr3 = src_ptr + src_stride * 3;
   asm volatile(
+      "subs        %2, %2, #8                    \n"
+      "blt         2f                            \n"
       "1:                                        \n"
       "vld1.16     {q0, q1}, [%0]!               \n"
       "vld1.16     {q2, q3}, [%3]!               \n"
       "vld1.16     {q8, q9}, [%4]!               \n"
       "vld1.16     {q10, q11}, [%5]!             \n"
-      "subs        %2, %2, #4                    \n"
+      "vpaddl.u16  q0, q0                        \n"
+      "vpaddl.u16  q1, q1                        \n"
+      "vpaddl.u16  q8, q8                        \n"
+      "vpaddl.u16  q9, q9                        \n"
+      "vpadal.u16  q0, q2                        \n"
+      "vpadal.u16  q1, q3                        \n"
+      "vpadal.u16  q8, q10                       \n"
+      "vpadal.u16  q9, q11                       \n"
+      "vadd.u32    q0, q0, q8                    \n"
+      "vadd.u32    q1, q1, q9                    \n"
+      "vpadd.i32   d0, d0, d1                    \n"
+      "vpadd.i32   d1, d2, d3                    \n"
+      "vrshrn.i32  d24, q0, #4                   \n"
+      "vld1.16     {q0, q1}, [%0]!               \n"
+      "vld1.16     {q2, q3}, [%3]!               \n"
+      "vld1.16     {q8, q9}, [%4]!               \n"
+      "vld1.16     {q10, q11}, [%5]!             \n"
+      "pld         [%0, #448]                    \n"
+      "vpaddl.u16  q0, q0                        \n"
+      "vpaddl.u16  q1, q1                        \n"
+      "pld         [%3, #448]                    \n"
+      "vpaddl.u16  q8, q8                        \n"
+      "vpaddl.u16  q9, q9                        \n"
+      "pld         [%4, #448]                    \n"
+      "vpadal.u16  q0, q2                        \n"
+      "vpadal.u16  q1, q3                        \n"
+      "pld         [%5, #448]                    \n"
+      "vpadal.u16  q8, q10                       \n"
+      "vpadal.u16  q9, q11                       \n"
+      "vadd.u32    q0, q0, q8                    \n"
+      "vadd.u32    q1, q1, q9                    \n"
+      "vpadd.i32   d0, d0, d1                    \n"
+      "vpadd.i32   d1, d2, d3                    \n"
+      "vrshrn.i32  d25, q0, #4                   \n"
+      "subs        %2, %2, #8                    \n"
+      "vst1.16     {q12}, [%1]!                  \n"
+      "bge         1b                            \n"
+      "2:                                        \n"
+      "adds        %2, %2, #4                    \n"
+      "blt         3f                            \n"
+      "vld1.16     {q0, q1}, [%0]!               \n"
+      "vld1.16     {q2, q3}, [%3]!               \n"
+      "vld1.16     {q8, q9}, [%4]!               \n"
+      "vld1.16     {q10, q11}, [%5]!             \n"
       "vpaddl.u16  q0, q0                        \n"
       "vpaddl.u16  q1, q1                        \n"
       "vpaddl.u16  q8, q8                        \n"
@@ -1697,7 +1788,7 @@ void ScaleRowDown4Box_16_NEON(const uint16_t* src_ptr,
       "vpadd.i32   d1, d2, d3                    \n"
       "vrshrn.i32  d0, q0, #4                    \n"
       "vst1.16     {d0}, [%1]!                   \n"
-      "bgt         1b                            \n"
+      "3:                                        \n"
       : "+r"(src_ptr),    // %0
         "+r"(dst_ptr),    // %1
         "+r"(dst_width),  // %2
@@ -1705,7 +1796,8 @@ void ScaleRowDown4Box_16_NEON(const uint16_t* src_ptr,
         "+r"(src_ptr2),   // %4
         "+r"(src_ptr3)    // %5
       :
-      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q10", "q11");
+      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q10", "q11",
+        "q12");
 }
 
 void ScaleRowDown34_16_NEON(const uint16_t* src_ptr,
@@ -2466,35 +2558,89 @@ void ScaleARGBRowDown4Box_NEON(const uint8_t* src_argb,
   const uint8_t* src2 = src1 + src_stride;
   const uint8_t* src3 = src2 + src_stride;
   asm volatile(
+      "subs        %[w], %[w], #4                \n"
+      "blt         2f                            \n"
       "1:                                        \n"
-      "vld1.8      {q0, q1}, [%[src0]]!          \n"  // px0=q0, px1=q1
+      "vld1.8      {q0, q1}, [%[src0]]!          \n"
       "vld1.8      {q2, q3}, [%[src1]]!          \n"
-      "vaddl.u8    q8, d0, d4                    \n"  // px0 r0+r1 lo
-      "vaddl.u8    q9, d1, d5                    \n"  // px0 r0+r1 hi
-      "vaddl.u8    q10, d2, d6                   \n"  // px1 r0+r1 lo
-      "vaddl.u8    q11, d3, d7                   \n"  // px1 r0+r1 hi
+      "vaddl.u8    q8, d0, d4                    \n"
+      "vaddl.u8    q9, d1, d5                    \n"
+      "vaddl.u8    q10, d2, d6                   \n"
+      "vaddl.u8    q11, d3, d7                   \n"
       "vld1.8      {q0, q1}, [%[src2]]!          \n"
       "vld1.8      {q2, q3}, [%[src3]]!          \n"
-      "subs        %[w], %[w], #2                \n"
-      "vadd.u16    q8, q8, q9                    \n"  // px0 r0+r1 [p0+p2,p1+p3]
-      "vadd.u16    q10, q10, q11                 \n"  // px1 r0+r1
+      "vadd.u16    q8, q8, q9                    \n"
+      "vadd.u16    q10, q10, q11                 \n"
       "vaddl.u8    q9, d0, d4                    \n"
       "vaddl.u8    q11, d1, d5                   \n"
       "vadd.u16    q9, q9, q11                   \n"
-      "vadd.u16    q8, q8, q9                    \n"  // px0 all 4 rows
+      "vadd.u16    q8, q8, q9                    \n"
       "vaddl.u8    q9, d2, d6                    \n"
       "vaddl.u8    q11, d3, d7                   \n"
       "vadd.u16    q9, q9, q11                   \n"
-      "vadd.u16    q10, q10, q9                  \n"  // px1 all 4 rows
-      "vadd.u16    d16, d16, d17                 \n"  // px0 sum
-      "vadd.u16    d17, d20, d21                 \n"  // px1 sum
+      "vadd.u16    q10, q10, q9                  \n"
+      "vadd.u16    d16, d16, d17                 \n"
+      "vadd.u16    d17, d20, d21                 \n"
+      "vrshrn.u16  d24, q8, #4                   \n"
+      "vld1.8      {q0, q1}, [%[src0]]!          \n"
+      "vld1.8      {q2, q3}, [%[src1]]!          \n"
+      "pld         [%[src0], #448]               \n"
+      "vaddl.u8    q8, d0, d4                    \n"
+      "vaddl.u8    q9, d1, d5                    \n"
+      "pld         [%[src1], #448]               \n"
+      "vaddl.u8    q10, d2, d6                   \n"
+      "vaddl.u8    q11, d3, d7                   \n"
+      "vld1.8      {q0, q1}, [%[src2]]!          \n"
+      "vld1.8      {q2, q3}, [%[src3]]!          \n"
+      "pld         [%[src2], #448]               \n"
+      "vadd.u16    q8, q8, q9                    \n"
+      "vadd.u16    q10, q10, q11                 \n"
+      "pld         [%[src3], #448]               \n"
+      "vaddl.u8    q9, d0, d4                    \n"
+      "vaddl.u8    q11, d1, d5                   \n"
+      "vadd.u16    q9, q9, q11                   \n"
+      "vadd.u16    q8, q8, q9                    \n"
+      "vaddl.u8    q9, d2, d6                    \n"
+      "vaddl.u8    q11, d3, d7                   \n"
+      "vadd.u16    q9, q9, q11                   \n"
+      "vadd.u16    q10, q10, q9                  \n"
+      "vadd.u16    d16, d16, d17                 \n"
+      "vadd.u16    d17, d20, d21                 \n"
+      "vrshrn.u16  d25, q8, #4                   \n"
+      "subs        %[w], %[w], #4                \n"
+      "vst1.8      {q12}, [%[dst]]!              \n"
+      "bge         1b                            \n"
+      "2:                                        \n"
+      "adds        %[w], %[w], #2                \n"
+      "blt         3f                            \n"
+      "vld1.8      {q0, q1}, [%[src0]]!          \n"
+      "vld1.8      {q2, q3}, [%[src1]]!          \n"
+      "vaddl.u8    q8, d0, d4                    \n"
+      "vaddl.u8    q9, d1, d5                    \n"
+      "vaddl.u8    q10, d2, d6                   \n"
+      "vaddl.u8    q11, d3, d7                   \n"
+      "vld1.8      {q0, q1}, [%[src2]]!          \n"
+      "vld1.8      {q2, q3}, [%[src3]]!          \n"
+      "vadd.u16    q8, q8, q9                    \n"
+      "vadd.u16    q10, q10, q11                 \n"
+      "vaddl.u8    q9, d0, d4                    \n"
+      "vaddl.u8    q11, d1, d5                   \n"
+      "vadd.u16    q9, q9, q11                   \n"
+      "vadd.u16    q8, q8, q9                    \n"
+      "vaddl.u8    q9, d2, d6                    \n"
+      "vaddl.u8    q11, d3, d7                   \n"
+      "vadd.u16    q9, q9, q11                   \n"
+      "vadd.u16    q10, q10, q9                  \n"
+      "vadd.u16    d16, d16, d17                 \n"
+      "vadd.u16    d17, d20, d21                 \n"
       "vrshrn.u16  d0, q8, #4                    \n"
       "vst1.8      {d0}, [%[dst]]!               \n"
-      "bgt         1b                            \n"
+      "3:                                        \n"
       : [src0] "+r"(src_argb), [src1] "+r"(src1), [src2] "+r"(src2),
         [src3] "+r"(src3), [dst] "+r"(dst_argb), [w] "+r"(dst_width)
       :
-      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q10", "q11");
+      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q10", "q11",
+        "q12");
 }
 
 void ScaleUVRowDown4Box_NEON(const uint8_t* src_uv,
@@ -2505,8 +2651,10 @@ void ScaleUVRowDown4Box_NEON(const uint8_t* src_uv,
   const uint8_t* src2 = src1 + src_stride;
   const uint8_t* src3 = src2 + src_stride;
   asm volatile(
+      "subs        %[w], %[w], #8                \n"
+      "blt         2f                            \n"
       "1:                                        \n"
-      "vld2.8      {d0, d1, d2, d3}, [%[src0]]!  \n"  // q0=16 U, q1=16 V
+      "vld2.8      {d0, d1, d2, d3}, [%[src0]]!  \n"
       "vld2.8      {d4, d5, d6, d7}, [%[src1]]!  \n"
       "vpaddl.u8   q8, q0                        \n"
       "vpaddl.u8   q9, q1                        \n"
@@ -2514,22 +2662,65 @@ void ScaleUVRowDown4Box_NEON(const uint8_t* src_uv,
       "vpadal.u8   q9, q3                        \n"
       "vld2.8      {d0, d1, d2, d3}, [%[src2]]!  \n"
       "vld2.8      {d4, d5, d6, d7}, [%[src3]]!  \n"
-      "subs        %[w], %[w], #4                \n"
       "vpadal.u8   q8, q0                        \n"
       "vpadal.u8   q9, q1                        \n"
       "vpadal.u8   q8, q2                        \n"
       "vpadal.u8   q9, q3                        \n"
-      "vpadd.u16   d16, d16, d17                 \n"  // 4 U sums
-      "vpadd.u16   d17, d18, d19                 \n"  // 4 V sums
-      "vrshrn.u16  d0, q8, #4                    \n"  // [U0..U3, V0..V3]
-      "vext.8      d1, d0, d0, #4                \n"  // [V0..V3, U0..U3]
-      "vzip.8      d0, d1                        \n"  // d0 = [U0,V0..U3,V3]
+      "vpadd.u16   d16, d16, d17                 \n"
+      "vpadd.u16   d17, d18, d19                 \n"
+      "vrshrn.u16  d24, q8, #4                   \n"
+      "vext.8      d25, d24, d24, #4             \n"
+      "vzip.8      d24, d25                      \n"
+      "vld2.8      {d0, d1, d2, d3}, [%[src0]]!  \n"
+      "vld2.8      {d4, d5, d6, d7}, [%[src1]]!  \n"
+      "pld         [%[src0], #448]               \n"
+      "vpaddl.u8   q8, q0                        \n"
+      "vpaddl.u8   q9, q1                        \n"
+      "pld         [%[src1], #448]               \n"
+      "vpadal.u8   q8, q2                        \n"
+      "vpadal.u8   q9, q3                        \n"
+      "vld2.8      {d0, d1, d2, d3}, [%[src2]]!  \n"
+      "vld2.8      {d4, d5, d6, d7}, [%[src3]]!  \n"
+      "pld         [%[src2], #448]               \n"
+      "vpadal.u8   q8, q0                        \n"
+      "vpadal.u8   q9, q1                        \n"
+      "pld         [%[src3], #448]               \n"
+      "vpadal.u8   q8, q2                        \n"
+      "vpadal.u8   q9, q3                        \n"
+      "vpadd.u16   d16, d16, d17                 \n"
+      "vpadd.u16   d17, d18, d19                 \n"
+      "vrshrn.u16  d25, q8, #4                   \n"
+      "vext.8      d0, d25, d25, #4              \n"
+      "vzip.8      d25, d0                       \n"
+      "subs        %[w], %[w], #8                \n"
+      "vst1.8      {q12}, [%[dst]]!              \n"
+      "bge         1b                            \n"
+      "2:                                        \n"
+      "adds        %[w], %[w], #4                \n"
+      "blt         3f                            \n"
+      "vld2.8      {d0, d1, d2, d3}, [%[src0]]!  \n"
+      "vld2.8      {d4, d5, d6, d7}, [%[src1]]!  \n"
+      "vpaddl.u8   q8, q0                        \n"
+      "vpaddl.u8   q9, q1                        \n"
+      "vpadal.u8   q8, q2                        \n"
+      "vpadal.u8   q9, q3                        \n"
+      "vld2.8      {d0, d1, d2, d3}, [%[src2]]!  \n"
+      "vld2.8      {d4, d5, d6, d7}, [%[src3]]!  \n"
+      "vpadal.u8   q8, q0                        \n"
+      "vpadal.u8   q9, q1                        \n"
+      "vpadal.u8   q8, q2                        \n"
+      "vpadal.u8   q9, q3                        \n"
+      "vpadd.u16   d16, d16, d17                 \n"
+      "vpadd.u16   d17, d18, d19                 \n"
+      "vrshrn.u16  d0, q8, #4                    \n"
+      "vext.8      d1, d0, d0, #4                \n"
+      "vzip.8      d0, d1                        \n"
       "vst1.8      {d0}, [%[dst]]!               \n"
-      "bgt         1b                            \n"
+      "3:                                        \n"
       : [src0] "+r"(src_uv), [src1] "+r"(src1), [src2] "+r"(src2),
         [src3] "+r"(src3), [dst] "+r"(dst_uv), [w] "+r"(dst_width)
       :
-      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9");
+      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q12");
 }
 
 void ScaleUVRowDown4Box_16_NEON(const uint16_t* src_uv,
@@ -2540,8 +2731,10 @@ void ScaleUVRowDown4Box_16_NEON(const uint16_t* src_uv,
   const uint16_t* src2 = src1 + src_stride;
   const uint16_t* src3 = src2 + src_stride;
   asm volatile(
+      "subs        %[w], %[w], #4                \n"
+      "blt         2f                            \n"
       "1:                                        \n"
-      "vld2.16     {d0, d1, d2, d3}, [%[src0]]!  \n"  // q0=8 U, q1=8 V
+      "vld2.16     {d0, d1, d2, d3}, [%[src0]]!  \n"
       "vld2.16     {d4, d5, d6, d7}, [%[src1]]!  \n"
       "vpaddl.u16  q8, q0                        \n"
       "vpaddl.u16  q9, q1                        \n"
@@ -2549,22 +2742,65 @@ void ScaleUVRowDown4Box_16_NEON(const uint16_t* src_uv,
       "vpadal.u16  q9, q3                        \n"
       "vld2.16     {d0, d1, d2, d3}, [%[src2]]!  \n"
       "vld2.16     {d4, d5, d6, d7}, [%[src3]]!  \n"
-      "subs        %[w], %[w], #2                \n"
       "vpadal.u16  q8, q0                        \n"
       "vpadal.u16  q9, q1                        \n"
       "vpadal.u16  q8, q2                        \n"
       "vpadal.u16  q9, q3                        \n"
-      "vpadd.i32   d16, d16, d17                 \n"  // 2 U sums
-      "vpadd.i32   d17, d18, d19                 \n"  // 2 V sums
-      "vrshrn.i32  d0, q8, #4                    \n"  // [U0, U1, V0, V1]
-      "vext.8      d1, d0, d0, #4                \n"  // [V0, V1, U0, U1]
-      "vzip.16     d0, d1                        \n"  // d0 = [U0, V0, U1, V1]
+      "vpadd.i32   d16, d16, d17                 \n"
+      "vpadd.i32   d17, d18, d19                 \n"
+      "vrshrn.i32  d24, q8, #4                   \n"
+      "vext.8      d25, d24, d24, #4             \n"
+      "vzip.16     d24, d25                      \n"
+      "vld2.16     {d0, d1, d2, d3}, [%[src0]]!  \n"
+      "vld2.16     {d4, d5, d6, d7}, [%[src1]]!  \n"
+      "pld         [%[src0], #448]               \n"
+      "vpaddl.u16  q8, q0                        \n"
+      "vpaddl.u16  q9, q1                        \n"
+      "pld         [%[src1], #448]               \n"
+      "vpadal.u16  q8, q2                        \n"
+      "vpadal.u16  q9, q3                        \n"
+      "vld2.16     {d0, d1, d2, d3}, [%[src2]]!  \n"
+      "vld2.16     {d4, d5, d6, d7}, [%[src3]]!  \n"
+      "pld         [%[src2], #448]               \n"
+      "vpadal.u16  q8, q0                        \n"
+      "vpadal.u16  q9, q1                        \n"
+      "pld         [%[src3], #448]               \n"
+      "vpadal.u16  q8, q2                        \n"
+      "vpadal.u16  q9, q3                        \n"
+      "vpadd.i32   d16, d16, d17                 \n"
+      "vpadd.i32   d17, d18, d19                 \n"
+      "vrshrn.i32  d25, q8, #4                   \n"
+      "vext.8      d0, d25, d25, #4              \n"
+      "vzip.16     d25, d0                       \n"
+      "subs        %[w], %[w], #4                \n"
+      "vst1.16     {q12}, [%[dst]]!              \n"
+      "bge         1b                            \n"
+      "2:                                        \n"
+      "adds        %[w], %[w], #2                \n"
+      "blt         3f                            \n"
+      "vld2.16     {d0, d1, d2, d3}, [%[src0]]!  \n"
+      "vld2.16     {d4, d5, d6, d7}, [%[src1]]!  \n"
+      "vpaddl.u16  q8, q0                        \n"
+      "vpaddl.u16  q9, q1                        \n"
+      "vpadal.u16  q8, q2                        \n"
+      "vpadal.u16  q9, q3                        \n"
+      "vld2.16     {d0, d1, d2, d3}, [%[src2]]!  \n"
+      "vld2.16     {d4, d5, d6, d7}, [%[src3]]!  \n"
+      "vpadal.u16  q8, q0                        \n"
+      "vpadal.u16  q9, q1                        \n"
+      "vpadal.u16  q8, q2                        \n"
+      "vpadal.u16  q9, q3                        \n"
+      "vpadd.i32   d16, d16, d17                 \n"
+      "vpadd.i32   d17, d18, d19                 \n"
+      "vrshrn.i32  d0, q8, #4                    \n"
+      "vext.8      d1, d0, d0, #4                \n"
+      "vzip.16     d0, d1                        \n"
       "vst1.16     {d0}, [%[dst]]!               \n"
-      "bgt         1b                            \n"
+      "3:                                        \n"
       : [src0] "+r"(src_uv), [src1] "+r"(src1), [src2] "+r"(src2),
         [src3] "+r"(src3), [dst] "+r"(dst_uv), [w] "+r"(dst_width)
       :
-      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9");
+      : "memory", "cc", "q0", "q1", "q2", "q3", "q8", "q9", "q12");
 }
 
 #endif  // defined(__ARM_NEON__) && !defined(__aarch64__)

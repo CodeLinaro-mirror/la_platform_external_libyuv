@@ -320,9 +320,8 @@ int NV24Scale(const uint8_t* src_y,
               enum FilterMode filtering);
 
 // Scales a P010, P210 or P410 image (10-bit, samples in the MSBs of uint16).
-// Strides are in uint16 elements.  Y and UV are converted to 10-bit LSB,
-// scaled with ScalePlane_16 (kFilterBox included), then converted back to
-// 10-bit MSB.
+// Strides are in uint16 elements.  Y and UV are scaled directly as unsigned
+// 16-bit samples using ScalePlane_16 and UVScale_16.
 // Returns 0 if successful.
 
 LIBYUV_API

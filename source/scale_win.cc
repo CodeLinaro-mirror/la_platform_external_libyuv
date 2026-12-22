@@ -242,6 +242,7 @@ __declspec(naked) int FixedDiv1_X86(int num, int div) {
 
 #if defined(__clang__) || defined(__GNUC__)
 #define LIBYUV_TARGET_AVX2 __attribute__((target("avx2")))
+#define LIBYUV_TARGET_AVXVNNI __attribute__((target("avxvnni,avx2")))
 #define LIBYUV_TARGET_AVX512BW \
   __attribute__((target("avx512bw,avx512vl,avx512f")))
 #define LIBYUV_TARGET_AVX512VBMI \
@@ -250,6 +251,7 @@ __declspec(naked) int FixedDiv1_X86(int num, int div) {
   __attribute__((target("avx512vnni,avx512bw,avx512vl,avx512f")))
 #else
 #define LIBYUV_TARGET_AVX2
+#define LIBYUV_TARGET_AVXVNNI
 #define LIBYUV_TARGET_AVX512BW
 #define LIBYUV_TARGET_AVX512VBMI
 #define LIBYUV_TARGET_AVX512VNNI
@@ -5907,6 +5909,46 @@ void ScaleRowDown4Box_16_SSE2(const uint16_t* src_ptr,
 }
 #endif  // HAS_SCALEROWDOWN4_16_SSE2
 
+#ifdef HAS_SCALEROWDOWN4BOX_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ScaleRowDown4Box_AVXVNNI(const uint8_t* src_ptr,
+                              ptrdiff_t src_stride,
+                              uint8_t* dst_ptr,
+                              int dst_width) {
+  const ptrdiff_t s2 = src_stride * 2;
+  const ptrdiff_t s3 = src_stride * 3;
+  const __m256i ones = _mm256_set1_epi8(1);
+  const __m256i round8 = _mm256_set1_epi32(8);
+  while (dst_width > 0) {
+    __m256i a0 = _mm256_dpbusd_avx_epi32(
+        round8, _mm256_loadu_si256((const __m256i*)src_ptr), ones);
+    __m256i a1 = _mm256_dpbusd_avx_epi32(
+        round8, _mm256_loadu_si256((const __m256i*)(src_ptr + 32)), ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0, _mm256_loadu_si256((const __m256i*)(src_ptr + src_stride)), ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1, _mm256_loadu_si256((const __m256i*)(src_ptr + src_stride + 32)),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0, _mm256_loadu_si256((const __m256i*)(src_ptr + s2)), ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1, _mm256_loadu_si256((const __m256i*)(src_ptr + s2 + 32)), ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0, _mm256_loadu_si256((const __m256i*)(src_ptr + s3)), ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1, _mm256_loadu_si256((const __m256i*)(src_ptr + s3 + 32)), ones);
+    src_ptr += 64;
+    __m256i p16 =
+        _mm256_packus_epi32(_mm256_srli_epi32(a0, 4), _mm256_srli_epi32(a1, 4));
+    __m128i p8 = _mm_packus_epi16(_mm256_castsi256_si128(p16),
+                                  _mm256_extracti128_si256(p16, 1));
+    _mm_storeu_si128((__m128i*)dst_ptr, _mm_shuffle_epi32(p8, 0xd8));
+    dst_ptr += 16;
+    dst_width -= 16;
+  }
+}
+#endif  // HAS_SCALEROWDOWN4BOX_AVXVNNI
+
 #ifdef HAS_SCALEROWDOWN4BOX_AVX512BW
 LIBYUV_TARGET_AVX512BW
 void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
@@ -5953,7 +5995,10 @@ void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
         _mm512_maddubs_epi16(_mm512_maskz_loadu_epi32(k, src_ptr + s3), ones8));
     __m512i s = _mm512_srli_epi32(
         _mm512_add_epi32(_mm512_madd_epi16(a, ones16), round8), 4);
-    _mm512_mask_cvtepi32_storeu_epi8(dst_ptr, k, s);
+    // Use _mm_mask_storeu_epi8 instead of _mm512_mask_cvtepi32_storeu_epi8
+    // because LLVM MSan does not instrument @llvm.x86.avx512.mask.pmov.db.mem
+    // to unpoison destination shadow memory.
+    _mm_mask_storeu_epi8(dst_ptr, k, _mm512_cvtepi32_epi8(s));
   }
 }
 #endif  // HAS_SCALEROWDOWN4BOX_AVX512BW
@@ -5991,7 +6036,10 @@ void ScaleRowDown4Box_AVX512VNNI(const uint8_t* src_ptr,
         s, _mm512_maskz_loadu_epi32(k, src_ptr + src_stride), ones);
     s = _mm512_dpbusd_epi32(s, _mm512_maskz_loadu_epi32(k, src_ptr + s2), ones);
     s = _mm512_dpbusd_epi32(s, _mm512_maskz_loadu_epi32(k, src_ptr + s3), ones);
-    _mm512_mask_cvtepi32_storeu_epi8(dst_ptr, k, _mm512_srli_epi32(s, 4));
+    // Use _mm_mask_storeu_epi8 instead of _mm512_mask_cvtepi32_storeu_epi8
+    // (unmodeled by LLVM MSan; see GEMINI.md).
+    _mm_mask_storeu_epi8(dst_ptr, k,
+                         _mm512_cvtepi32_epi8(_mm512_srli_epi32(s, 4)));
   }
 }
 #endif  // HAS_SCALEROWDOWN4BOX_AVX512VNNI
@@ -6055,7 +6103,9 @@ void ScaleRowDown4Box_16_AVX512BW(const uint16_t* src_ptr,
             ones));
     a = _mm512_add_epi32(a, _mm512_srli_epi64(a, 32));
     a = _mm512_srli_epi32(_mm512_add_epi32(a, round_bias), 4);
-    _mm512_mask_cvtepi64_storeu_epi16(dst_ptr, k, a);
+    // Use _mm_mask_storeu_epi16 instead of _mm512_mask_cvtepi64_storeu_epi16
+    // (unmodeled by LLVM MSan; see GEMINI.md).
+    _mm_mask_storeu_epi16(dst_ptr, k, _mm512_cvtepi64_epi16(a));
   }
 }
 #endif  // HAS_SCALEROWDOWN4BOX_16_AVX512BW
@@ -6125,6 +6175,71 @@ void ScaleARGBRowDown4Box_AVX2(const uint8_t* src_argb,
   }
 }
 #endif  // HAS_SCALEARGBROWDOWN4BOX_AVX2
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ScaleARGBRowDown4Box_AVXVNNI(const uint8_t* src_argb,
+                                  ptrdiff_t src_stride,
+                                  uint8_t* dst_argb,
+                                  int dst_width) {
+  const ptrdiff_t s2 = src_stride * 2;
+  const ptrdiff_t s3 = src_stride * 3;
+  const __m256i ones = _mm256_set1_epi8(1);
+  const __m256i round8 = _mm256_set1_epi32(8);
+  const __m256i shuf = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+      0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15));
+  while (dst_width > 0) {
+    __m256i a0 = _mm256_dpbusd_avx_epi32(
+        round8,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)src_argb), shuf),
+        ones);
+    __m256i a1 = _mm256_dpbusd_avx_epi32(
+        round8,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_argb + 32)),
+                            shuf),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_argb + src_stride)), shuf),
+        ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_argb + src_stride + 32)),
+            shuf),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_argb + s2)),
+                            shuf),
+        ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_argb + s2 + 32)), shuf),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_argb + s3)),
+                            shuf),
+        ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_argb + s3 + 32)), shuf),
+        ones);
+    src_argb += 64;
+    __m256i p16 =
+        _mm256_packus_epi32(_mm256_srli_epi32(a0, 4), _mm256_srli_epi32(a1, 4));
+    __m128i p8 = _mm_packus_epi16(_mm256_castsi256_si128(p16),
+                                  _mm256_extracti128_si256(p16, 1));
+    _mm_storeu_si128((__m128i*)dst_argb, _mm_shuffle_epi32(p8, 0xd8));
+    dst_argb += 16;
+    dst_width -= 4;
+  }
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_AVXVNNI
 
 #ifdef HAS_SCALEARGBROWDOWN4BOX_AVX512BW
 LIBYUV_TARGET_AVX512BW
@@ -6211,7 +6326,9 @@ void ScaleARGBRowDown4Box_AVX512BW(const uint8_t* src_argb,
         _mm512_srli_epi32(_mm512_add_epi32(_mm512_madd_epi16(s0, ones_w),
                                            round8),
                           4);
-    _mm512_mask_cvtepi32_storeu_epi8(dst_argb, k, d0);
+    // Use _mm_mask_storeu_epi8 instead of _mm512_mask_cvtepi32_storeu_epi8
+    // (unmodeled by LLVM MSan; see GEMINI.md).
+    _mm_mask_storeu_epi8(dst_argb, k, _mm512_cvtepi32_epi8(d0));
   }
 }
 #endif  // HAS_SCALEARGBROWDOWN4BOX_AVX512BW
@@ -6291,6 +6408,71 @@ void ScaleUVRowDown4Box_AVX2(const uint8_t* src_uv,
   }
 }
 #endif  // HAS_SCALEUVROWDOWN4BOX_AVX2
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ScaleUVRowDown4Box_AVXVNNI(const uint8_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint8_t* dst_uv,
+                                int dst_width) {
+  const ptrdiff_t s2 = src_stride * 2;
+  const ptrdiff_t s3 = src_stride * 3;
+  const __m256i ones = _mm256_set1_epi8(1);
+  const __m256i round8 = _mm256_set1_epi32(8);
+  const __m256i shuf = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+      0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15));
+  while (dst_width > 0) {
+    __m256i a0 = _mm256_dpbusd_avx_epi32(
+        round8,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)src_uv), shuf),
+        ones);
+    __m256i a1 = _mm256_dpbusd_avx_epi32(
+        round8,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_uv + 32)),
+                            shuf),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_uv + src_stride)), shuf),
+        ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_uv + src_stride + 32)),
+            shuf),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_uv + s2)),
+                            shuf),
+        ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_uv + s2 + 32)), shuf),
+        ones);
+    a0 = _mm256_dpbusd_avx_epi32(
+        a0,
+        _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src_uv + s3)),
+                            shuf),
+        ones);
+    a1 = _mm256_dpbusd_avx_epi32(
+        a1,
+        _mm256_shuffle_epi8(
+            _mm256_loadu_si256((const __m256i*)(src_uv + s3 + 32)), shuf),
+        ones);
+    src_uv += 64;
+    __m256i p16 =
+        _mm256_packus_epi32(_mm256_srli_epi32(a0, 4), _mm256_srli_epi32(a1, 4));
+    __m128i p8 = _mm_packus_epi16(_mm256_castsi256_si128(p16),
+                                  _mm256_extracti128_si256(p16, 1));
+    _mm_storeu_si128((__m128i*)dst_uv, _mm_shuffle_epi32(p8, 0xd8));
+    dst_uv += 16;
+    dst_width -= 8;
+  }
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_AVXVNNI
 
 #ifdef HAS_SCALEUVROWDOWN4BOX_AVX512BW
 LIBYUV_TARGET_AVX512BW
@@ -6516,6 +6698,7 @@ void ScaleUVRowDown4Box_16_AVX512BW(const uint16_t* src_uv,
 #endif  // HAS_SCALEUVROWDOWN4BOX_16_AVX512BW
 
 #undef LIBYUV_TARGET_AVX2
+#undef LIBYUV_TARGET_AVXVNNI
 #undef LIBYUV_TARGET_AVX512BW
 #undef LIBYUV_TARGET_AVX512VBMI
 #undef LIBYUV_TARGET_AVX512VNNI

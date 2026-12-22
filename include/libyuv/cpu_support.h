@@ -146,6 +146,15 @@ extern "C" {
 #endif  // GNUC >= 4.7
 #endif  // __GNUC__
 
+// GCC >= 11.0.0 required for AVX-VNNI.
+#if defined(__GNUC__) && !defined(__clang__) && \
+    !defined(LIBYUV_ENABLE_ROWWIN) &&           \
+    (defined(__x86_64__) || defined(__i386__))
+#if (__GNUC__ >= 11)
+#define GCC_HAS_AVXVNNI 1
+#endif  // GNUC >= 11
+#endif  // __GNUC__
+
 // GCC >= 9.0.0 required for AVX512 (including VNNI and VBMI).
 #if defined(__GNUC__) && !defined(__clang__) && \
     !defined(LIBYUV_ENABLE_ROWWIN) && defined(__x86_64__)
@@ -177,6 +186,13 @@ extern "C" {
 #define LIBYUV_TARGET_AVX512VNNIVBMI
 #endif
 
+#if defined(GCC_HAS_AVXVNNI)
+#define LIBYUV_TARGET_AVXVNNI __attribute__((target("avxvnni,avx2")))
+#elif !defined(LIBYUV_ENABLE_ROWWIN) && \
+    !(defined(_MSC_VER) && !defined(__clang__))
+#define LIBYUV_TARGET_AVXVNNI
+#endif
+
 #if defined(GCC_HAS_ACEV1)
 #define LIBYUV_TARGET_ACEV1 \
   __attribute__((target("amx-tile,avx512bw,avx512vl,avx512f,bmi2")))
@@ -191,6 +207,14 @@ extern "C" {
 #if (__clang_major__ > 3) || (__clang_major__ == 3 && (__clang_minor__ >= 4))
 #define CLANG_HAS_AVX2 1
 #endif  // clang >= 3.4
+#endif  // __clang__
+
+// clang >= 12.0.0 required for AVX-VNNI.
+#if defined(__clang__) && !defined(LIBYUV_ENABLE_ROWWIN) && \
+    (defined(__x86_64__) || defined(__i386__))
+#if (__clang_major__ >= 12) && !defined(__APPLE__)
+#define CLANG_HAS_AVXVNNI 1
+#endif  // clang >= 12
 #endif  // __clang__
 
 // clang >= 7.0.0 required for AVX512.
@@ -219,6 +243,16 @@ extern "C" {
       (__clang_major__ == 3 && (__clang_minor__ >= 4))))
 #define VISUALC_HAS_AVX2 1
 #endif  // VisualStudio >= 2012
+
+// Visual C 2022 (or clang >= 12 with LIBYUV_ENABLE_ROWWIN) required for
+// AVX-VNNI.
+#if (defined(_M_IX86) || defined(_M_X64) || defined(__x86_64__) || \
+     defined(__i386__)) &&                                         \
+    ((!defined(__clang__) && defined(_MSC_VER) && _MSC_VER >= 1930) || \
+     (defined(LIBYUV_ENABLE_ROWWIN) && defined(__clang__) &&           \
+      (__clang_major__ >= 12) && !defined(__APPLE__)))
+#define VISUALC_HAS_AVXVNNI 1
+#endif  // VisualStudio >= 2022
 
 // Visual C 2019 (or clang >= 7 with LIBYUV_ENABLE_ROWWIN) required for AVX512.
 #if (defined(_M_X64) || defined(__x86_64__)) &&                        \

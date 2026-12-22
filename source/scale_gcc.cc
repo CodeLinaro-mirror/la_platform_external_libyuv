@@ -9446,6 +9446,59 @@ void ScaleRowDown4Box_16_SSE2(const uint16_t* src_ptr,
 }
 #endif  // HAS_SCALEROWDOWN4_16_SSE2
 
+#ifdef HAS_SCALEROWDOWN4BOX_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ScaleRowDown4Box_AVXVNNI(const uint8_t* src_ptr,
+                              ptrdiff_t src_stride,
+                              uint8_t* dst_ptr,
+                              int dst_width) {
+  ptrdiff_t stride3;
+  asm volatile(
+      "vpcmpeqd    %%ymm5,%%ymm5,%%ymm5          \n"
+      "vpsrld      $0x1f,%%ymm5,%%ymm4           \n"
+      "vpabsb      %%ymm5,%%ymm5                 \n"  // 0x01010101 (i8 +1)
+      "vpslld      $0x3,%%ymm4,%%ymm4            \n"  // 0x00000008
+      "lea         (%[stride],%[stride],2),%[stride3] \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqa     %%ymm4,%%ymm0                 \n"
+      "vmovdqa     %%ymm4,%%ymm1                 \n"
+      "vmovdqu     (%[src]),%%ymm2               \n"
+      "vmovdqu     0x20(%[src]),%%ymm3           \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride],1),%%ymm2   \n"
+      "vmovdqu     0x20(%[src],%[stride],1),%%ymm3 \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride],2),%%ymm2   \n"
+      "vmovdqu     0x20(%[src],%[stride],2),%%ymm3 \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride3],1),%%ymm2  \n"
+      "vmovdqu     0x20(%[src],%[stride3],1),%%ymm3 \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vpsrld      $0x4,%%ymm0,%%ymm0            \n"
+      "vpsrld      $0x4,%%ymm1,%%ymm1            \n"
+      "vpackusdw   %%ymm1,%%ymm0,%%ymm0          \n"
+      "vextracti128 $0x1,%%ymm0,%%xmm1           \n"
+      "vpackuswb   %%xmm1,%%xmm0,%%xmm0          \n"
+      "vpshufd     $0xd8,%%xmm0,%%xmm0           \n"
+      "vmovdqu     %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x10,%[w]                    \n"
+      "jg          1b                            \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_ptr), [dst] "+r"(dst_ptr), [w] "+r"(dst_width),
+        [stride3] "=&r"(stride3)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5");
+}
+#endif  // HAS_SCALEROWDOWN4BOX_AVXVNNI
+
 #ifdef HAS_SCALEROWDOWN4BOX_AVX512BW
 LIBYUV_TARGET_AVX512BW
 void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
@@ -9936,15 +9989,79 @@ static const int32_t kPermDown4Box8_AVX512[8] = {0, 2, 4, 6, 1, 3, 5, 7};
 static const int32_t kPermDown4Box4_AVX512[8] = {0, 2, 4, 6, 0, 0, 0, 0};
 #endif
 
-#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW)
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW) || \
+    defined(HAS_SCALEARGBROWDOWN4BOX_AVXVNNI)
 static const uint8_t kShufARGBDown4_AVX512[16] = {
     0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15};
 #endif
 
-#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512BW)
+#if defined(HAS_SCALEUVROWDOWN4BOX_AVX512BW) || \
+    defined(HAS_SCALEUVROWDOWN4BOX_AVXVNNI)
 static const uint8_t kShufUVDown4_AVX512[16] = {
     0, 2, 4, 6, 1, 3, 5, 7, 8, 10, 12, 14, 9, 11, 13, 15};
 #endif
+
+#ifdef HAS_SCALEARGBROWDOWN4BOX_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ScaleARGBRowDown4Box_AVXVNNI(const uint8_t* src_argb,
+                                  ptrdiff_t src_stride,
+                                  uint8_t* dst_argb,
+                                  int dst_width) {
+  uintptr_t tmp = (uintptr_t)kShufARGBDown4_AVX512;
+  asm volatile(
+      "vbroadcasti128 (%[tmp]),%%ymm6            \n"
+      "vpcmpeqd    %%ymm5,%%ymm5,%%ymm5          \n"
+      "vpsrld      $0x1f,%%ymm5,%%ymm4           \n"
+      "vpabsb      %%ymm5,%%ymm5                 \n"  // 0x01010101 (i8 +1)
+      "vpslld      $0x3,%%ymm4,%%ymm4            \n"  // 0x00000008
+      "lea         (%[stride],%[stride],2),%[tmp] \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqa     %%ymm4,%%ymm0                 \n"
+      "vmovdqa     %%ymm4,%%ymm1                 \n"
+      "vmovdqu     (%[src]),%%ymm2               \n"
+      "vmovdqu     0x20(%[src]),%%ymm3           \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride],1),%%ymm2   \n"
+      "vmovdqu     0x20(%[src],%[stride],1),%%ymm3 \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride],2),%%ymm2   \n"
+      "vmovdqu     0x20(%[src],%[stride],2),%%ymm3 \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[tmp],1),%%ymm2      \n"
+      "vmovdqu     0x20(%[src],%[tmp],1),%%ymm3  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vpsrld      $0x4,%%ymm0,%%ymm0            \n"
+      "vpsrld      $0x4,%%ymm1,%%ymm1            \n"
+      "vpackusdw   %%ymm1,%%ymm0,%%ymm0          \n"
+      "vextracti128 $0x1,%%ymm0,%%xmm1           \n"
+      "vpackuswb   %%xmm1,%%xmm0,%%xmm0          \n"
+      "vpshufd     $0xd8,%%xmm0,%%xmm0           \n"
+      "vmovdqu     %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x4,%[w]                     \n"
+      "jg          1b                            \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_argb), [dst] "+r"(dst_argb), [w] "+r"(dst_width),
+        [tmp] "+r"(tmp)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6");
+}
+#endif  // HAS_SCALEARGBROWDOWN4BOX_AVXVNNI
 
 #ifdef HAS_SCALEARGBROWDOWN4BOX_AVX512BW
 LIBYUV_TARGET_AVX512BW
@@ -10255,6 +10372,68 @@ void ScaleUVRowDown4Box_AVX2(const uint8_t* src_uv,
         "xmm7");
 }
 #endif  // HAS_SCALEUVROWDOWN4BOX_AVX2
+
+#ifdef HAS_SCALEUVROWDOWN4BOX_AVXVNNI
+LIBYUV_TARGET_AVXVNNI
+void ScaleUVRowDown4Box_AVXVNNI(const uint8_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint8_t* dst_uv,
+                                int dst_width) {
+  uintptr_t tmp = (uintptr_t)kShufUVDown4_AVX512;
+  asm volatile(
+      "vbroadcasti128 (%[tmp]),%%ymm6            \n"
+      "vpcmpeqd    %%ymm5,%%ymm5,%%ymm5          \n"
+      "vpsrld      $0x1f,%%ymm5,%%ymm4           \n"
+      "vpabsb      %%ymm5,%%ymm5                 \n"  // 0x01010101 (i8 +1)
+      "vpslld      $0x3,%%ymm4,%%ymm4            \n"  // 0x00000008
+      "lea         (%[stride],%[stride],2),%[tmp] \n"
+
+      LABELALIGN
+      "1:          \n"
+      "vmovdqa     %%ymm4,%%ymm0                 \n"
+      "vmovdqa     %%ymm4,%%ymm1                 \n"
+      "vmovdqu     (%[src]),%%ymm2               \n"
+      "vmovdqu     0x20(%[src]),%%ymm3           \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride],1),%%ymm2   \n"
+      "vmovdqu     0x20(%[src],%[stride],1),%%ymm3 \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[stride],2),%%ymm2   \n"
+      "vmovdqu     0x20(%[src],%[stride],2),%%ymm3 \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vmovdqu     (%[src],%[tmp],1),%%ymm2      \n"
+      "vmovdqu     0x20(%[src],%[tmp],1),%%ymm3  \n"
+      "lea         0x40(%[src]),%[src]           \n"
+      "vpshufb     %%ymm6,%%ymm2,%%ymm2          \n"
+      "vpshufb     %%ymm6,%%ymm3,%%ymm3          \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm2,%%ymm0     \n"
+      "%{vex%} vpdpbusd %%ymm5,%%ymm3,%%ymm1     \n"
+      "vpsrld      $0x4,%%ymm0,%%ymm0            \n"
+      "vpsrld      $0x4,%%ymm1,%%ymm1            \n"
+      "vpackusdw   %%ymm1,%%ymm0,%%ymm0          \n"
+      "vextracti128 $0x1,%%ymm0,%%xmm1           \n"
+      "vpackuswb   %%xmm1,%%xmm0,%%xmm0          \n"
+      "vpshufd     $0xd8,%%xmm0,%%xmm0           \n"
+      "vmovdqu     %%xmm0,(%[dst])               \n"
+      "lea         0x10(%[dst]),%[dst]           \n"
+      "sub         $0x8,%[w]                     \n"
+      "jg          1b                            \n"
+      "vzeroupper  \n"
+      : [src] "+r"(src_uv), [dst] "+r"(dst_uv), [w] "+r"(dst_width),
+        [tmp] "+r"(tmp)
+      : [stride] "r"(src_stride)
+      : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6");
+}
+#endif  // HAS_SCALEUVROWDOWN4BOX_AVXVNNI
 
 #ifdef HAS_SCALEUVROWDOWN4BOX_AVX512BW
 LIBYUV_TARGET_AVX512BW

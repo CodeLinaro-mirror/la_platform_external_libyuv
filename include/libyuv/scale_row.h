@@ -126,6 +126,17 @@ extern "C" {
 #define HAS_SCALECOLS_16_AVX2
 #endif
 
+// The following are available for AVX-VNNI x86/x64 platforms:
+#if !defined(LIBYUV_DISABLE_X86) &&                                 \
+    (defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || \
+     defined(_M_IX86)) &&                                           \
+    (defined(CLANG_HAS_AVXVNNI) || defined(GCC_HAS_AVXVNNI) ||      \
+     defined(VISUALC_HAS_AVXVNNI))
+#define HAS_SCALEROWDOWN4BOX_AVXVNNI
+#define HAS_SCALEARGBROWDOWN4BOX_AVXVNNI
+#define HAS_SCALEUVROWDOWN4BOX_AVXVNNI
+#endif
+
 // The following are available for AVX512 x64 platforms:
 #if !defined(LIBYUV_DISABLE_X86) &&                          \
     (defined(__x86_64__) || defined(_M_X64)) &&              \
@@ -699,18 +710,6 @@ void ScaleAddCols_Large_C(int dst_width,
                           int channels,
                           const uint32_t* src_ptr,
                           uint8_t* dst_ptr);
-// Internal 16-bit UV scaler with bit-depth scaling (10 for P010/P210/P410,
-// 16 for full 16-bit UVScale_16).
-int UVScale_16_Depth(const uint16_t* src_uv,
-                     int src_stride_uv,
-                     int src_width,
-                     int src_height,
-                     uint16_t* dst_uv,
-                     int dst_stride_uv,
-                     int dst_width,
-                     int dst_height,
-                     enum FilterMode filtering,
-                     int depth);
 
 void ScaleAddCols1_16_C(int dst_width,
                         int boxheight,
@@ -3717,6 +3716,14 @@ void ScaleRowDown4Box_16_Any_SSE2(const uint16_t* src_ptr,
                                   ptrdiff_t src_stride,
                                   uint16_t* dst_ptr,
                                   int dst_width);
+void ScaleRowDown4Box_AVXVNNI(const uint8_t* src_ptr,
+                              ptrdiff_t src_stride,
+                              uint8_t* dst_ptr,
+                              int dst_width);
+void ScaleRowDown4Box_Any_AVXVNNI(const uint8_t* src_ptr,
+                                  ptrdiff_t src_stride,
+                                  uint8_t* dst_ptr,
+                                  int dst_width);
 void ScaleRowDown4Box_AVX512BW(const uint8_t* src_ptr,
                                ptrdiff_t src_stride,
                                uint8_t* dst_ptr,
@@ -3762,6 +3769,14 @@ void ScaleARGBRowDown4Box_Any_AVX2(const uint8_t* src_ptr,
                                    ptrdiff_t src_stride,
                                    uint8_t* dst_ptr,
                                    int dst_width);
+void ScaleARGBRowDown4Box_AVXVNNI(const uint8_t* src_argb,
+                                  ptrdiff_t src_stride,
+                                  uint8_t* dst_argb,
+                                  int dst_width);
+void ScaleARGBRowDown4Box_Any_AVXVNNI(const uint8_t* src_ptr,
+                                      ptrdiff_t src_stride,
+                                      uint8_t* dst_ptr,
+                                      int dst_width);
 void ScaleARGBRowDown4Box_AVX512BW(const uint8_t* src_argb,
                                    ptrdiff_t src_stride,
                                    uint8_t* dst_argb,
@@ -3827,6 +3842,14 @@ void ScaleUVRowDown4Box_Any_AVX2(const uint8_t* src_ptr,
                                  ptrdiff_t src_stride,
                                  uint8_t* dst_ptr,
                                  int dst_width);
+void ScaleUVRowDown4Box_AVXVNNI(const uint8_t* src_uv,
+                                ptrdiff_t src_stride,
+                                uint8_t* dst_uv,
+                                int dst_width);
+void ScaleUVRowDown4Box_Any_AVXVNNI(const uint8_t* src_ptr,
+                                    ptrdiff_t src_stride,
+                                    uint8_t* dst_ptr,
+                                    int dst_width);
 void ScaleUVRowDown4Box_AVX512BW(const uint8_t* src_uv,
                                  ptrdiff_t src_stride,
                                  uint8_t* dst_uv,

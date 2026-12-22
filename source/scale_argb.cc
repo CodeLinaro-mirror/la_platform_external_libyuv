@@ -200,6 +200,14 @@ static int ScaleARGBDown4Box(int src_width,
     }
   }
 #endif
+#if defined(HAS_SCALEARGBROWDOWN4BOX_AVXVNNI)
+  if (TestCpuFlag(kCpuHasAVXVNNI)) {
+    ScaleARGBRowDown4Box = ScaleARGBRowDown4Box_Any_AVXVNNI;
+    if (IS_ALIGNED(dst_width, 4)) {
+      ScaleARGBRowDown4Box = ScaleARGBRowDown4Box_AVXVNNI;
+    }
+  }
+#endif
 #if defined(HAS_SCALEARGBROWDOWN4BOX_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     ScaleARGBRowDown4Box = ScaleARGBRowDown4Box_AVX512BW;
@@ -803,6 +811,7 @@ static int ScaleARGBBilinearUp(int src_width,
     // 3. Advance src by 1 row if row yi + 2 exists ((y64 + 65536) < max_y),
     //    otherwise clamp src at (src_height - 1) to avoid reading out of
     //    bounds.
+    const int yf_mask = (filtering == kFilterLinear) ? 0 : 255;
     for (j = 0; j < dst_height; ++j) {
       if (y64 > max_y) {
         y64 = max_y;
@@ -817,12 +826,8 @@ static int ScaleARGBBilinearUp(int src_width,
           src += src_stride;
         }
       }
-      if (filtering == kFilterLinear) {
-        InterpolateRow(dst_argb, rowptr, 0, dst_width * 4, 0);
-      } else {
-        int yf = (int)((y64 >> 8) & 255);
-        InterpolateRow(dst_argb, rowptr, rowstride, dst_width * 4, yf);
-      }
+      InterpolateRow(dst_argb, rowptr, rowstride, dst_width * 4,
+                     (int)((y64 >> 8) & yf_mask));
       dst_argb += dst_stride;
       y64 += dy;
     }
