@@ -341,7 +341,7 @@ int main(int argc, char** argv) {
   absl::ParseCommandLine(argc, argv);
 #endif
 
-  if (::testing::GTEST_FLAG(list_tests)) {
+  if (GTEST_FLAG_GET(list_tests)) {
     return RUN_ALL_TESTS();
   }
 

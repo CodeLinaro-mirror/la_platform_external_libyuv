@@ -1,6 +1,6 @@
 Name: libyuv
 URL: https://chromium.googlesource.com/libyuv/libyuv/
-Version: 1996
+Version: 1997
 Revision: DEPS
 License: BSD-3-Clause
 License File: LICENSE
