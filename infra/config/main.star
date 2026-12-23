@@ -318,6 +318,11 @@ def try_builder(name, os, experiment_percentage = None):
     properties = get_build_properties("try")
 
     dimensions["pool"] = "luci.flex.try"
+    if name == "android_arm64":
+        # Chromium's default_min_sdk_version is API 29 (Android 10 / Q); the
+        # walleye bots in luci.flex.try run Android 9 (P) and fail to run
+        # libyuv_unittest. Use the arm64 frankel bots in luci.flex.try instead.
+        dimensions["device_type"] = "frankel"
     properties["builder_group"] = "tryserver.libyuv"
 
     if name == "presubmit":
