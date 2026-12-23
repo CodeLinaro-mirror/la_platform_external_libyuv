@@ -27,7 +27,34 @@ extern "C" {
 
 typedef void (*CopyRowFn)(const uint8_t* src, uint8_t* dst, int width);
 
-static CopyRowFn GetCopyRow(int width) {
+#if defined(HAS_COPYROW_ERMS)
+// Returns nonzero when CopyRow_ERMS (rep movsb) should be preferred over
+// vector CopyRow for large same-32-byte-phase copies on modern x86 CPUs with
+// fast REP MOVSB (FSRM on Intel Ice Lake+ / AMD Zen 4+, or AMD Zen 5 ERMSB +
+// AVX-512VBMI). Above L2 cache size (768 KiB), ERMS avoids temporal-store
+// read-for-ownership overhead while requiring a matching 32-byte alignment
+// phase avoids Zen 4's diff-phase ERMS slowdown.
+static int ShouldUseCopyRowERMS(int width_bytes,
+                                const void* src,
+                                ptrdiff_t src_stride_bytes,
+                                const void* dst,
+                                ptrdiff_t dst_stride_bytes,
+                                int height) {
+  return width_bytes >= 786432 && TestCpuFlag(kCpuHasERMS) &&
+         (TestCpuFlag(kCpuHasFSMR) || TestCpuFlag(kCpuHasAVX512VBMI)) &&
+         IS_ALIGNED((uintptr_t)src ^ (uintptr_t)dst, 32) &&
+         (height == 1 ||
+          IS_ALIGNED((uintptr_t)src_stride_bytes ^ (uintptr_t)dst_stride_bytes,
+                     32));
+}
+#endif
+
+static CopyRowFn GetCopyRow(int width,
+                            const uint8_t* src,
+                            int src_stride,
+                            const uint8_t* dst,
+                            int dst_stride,
+                            int height) {
   CopyRowFn CopyRow = CopyRow_C;
 #if defined(HAS_COPYROW_SSE2)
   if (TestCpuFlag(kCpuHasSSE2)) {
@@ -47,6 +74,12 @@ static CopyRowFn GetCopyRow(int width) {
 #if defined(HAS_COPYROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
     CopyRow = CopyRow_AVX512BW;
+  }
+#endif
+#if defined(HAS_COPYROW_ERMS)
+  if (src && dst &&
+      ShouldUseCopyRowERMS(width, src, src_stride, dst, dst_stride, height)) {
+    CopyRow = CopyRow_ERMS;
   }
 #endif
 #if defined(HAS_COPYROW_NEON)
@@ -90,6 +123,11 @@ static CopyRowFn GetCopyRow(int width) {
   }
 #endif
   (void)width;
+  (void)src;
+  (void)src_stride;
+  (void)dst;
+  (void)dst_stride;
+  (void)height;
   return CopyRow;
 }
 
@@ -123,7 +161,7 @@ void CopyPlane(const uint8_t* src_y,
   if (src_y == dst_y && src_stride_y == dst_stride_y) {
     return;
   }
-  CopyRow = GetCopyRow(width);
+  CopyRow = GetCopyRow(width, src_y, src_stride_y, dst_y, dst_stride_y, height);
 
   // Copy plane
   for (y = 0; y < height; ++y) {
@@ -162,6 +200,18 @@ void CopyPlane_16(const uint16_t* src_y,
   if (src_y == dst_y && src_stride_y == dst_stride_y) {
     return;
   }
+#if defined(HAS_COPYROW_ERMS)
+  if (width <= INT_MAX / 2 &&
+      ShouldUseCopyRowERMS(width * 2, src_y, (ptrdiff_t)src_stride_y * 2, dst_y,
+                           (ptrdiff_t)dst_stride_y * 2, height)) {
+    for (y = 0; y < height; ++y) {
+      CopyRow_ERMS((const uint8_t*)src_y, (uint8_t*)dst_y, width * 2);
+      src_y += src_stride_y;
+      dst_y += dst_stride_y;
+    }
+    return;
+  }
+#endif
 #if defined(HAS_COPYROW_16_AVX2)
   if (TestCpuFlag(kCpuHasAVX2)) {
     CopyRow = IS_ALIGNED(width, 32) ? CopyRow_16_AVX2 : CopyRow_16_Any_AVX2;
@@ -3924,8 +3974,11 @@ static void MirrorPlaneBytesInPlace(uint8_t* dst,
           half_width >= chunk_pixels ? GetRowFn(chunk_pixels) : NULL;
       MirrorRowFn MirrorHalfTail = half_rem ? GetRowFn(half_rem) : NULL;
       CopyRowFn CopyChunk =
-          half_width >= chunk_pixels ? GetCopyRow(chunk_pixels * bpp) : NULL;
-      CopyRowFn CopyHalfTail = half_rem ? GetCopyRow(half_rem * bpp) : NULL;
+          half_width >= chunk_pixels
+              ? GetCopyRow(chunk_pixels * bpp, NULL, 0, NULL, 0, 1)
+              : NULL;
+      CopyRowFn CopyHalfTail =
+          half_rem ? GetCopyRow(half_rem * bpp, NULL, 0, NULL, 0, 1) : NULL;
       for (y = 0; y < height; ++y) {
         SwapMirrorRowsBytes(dst, dst, width, half_width, bpp, chunk_pixels,
                             row_buf, MirrorChunk, MirrorHalfTail, CopyChunk,
@@ -3939,11 +3992,14 @@ static void MirrorPlaneBytesInPlace(uint8_t* dst,
     MirrorRowFn MirrorChunk =
         max_limit >= chunk_pixels ? GetRowFn(chunk_pixels) : NULL;
     CopyRowFn CopyChunk =
-        max_limit >= chunk_pixels ? GetCopyRow(chunk_pixels * bpp) : NULL;
+        max_limit >= chunk_pixels
+            ? GetCopyRow(chunk_pixels * bpp, NULL, 0, NULL, 0, 1)
+            : NULL;
     if (half_height > 0) {
       int full_rem = width % chunk_pixels;
       MirrorRowFn MirrorFullTail = full_rem ? GetRowFn(full_rem) : NULL;
-      CopyRowFn CopyFullTail = full_rem ? GetCopyRow(full_rem * bpp) : NULL;
+      CopyRowFn CopyFullTail =
+          full_rem ? GetCopyRow(full_rem * bpp, NULL, 0, NULL, 0, 1) : NULL;
       uint8_t* dst_bot = dst + (ptrdiff_t)(height - 1) * dst_stride;
       for (y = 0; y < half_height; ++y) {
         SwapMirrorRowsBytes(dst, dst_bot, width, width, bpp, chunk_pixels,
@@ -3956,7 +4012,8 @@ static void MirrorPlaneBytesInPlace(uint8_t* dst,
     if ((height & 1) && half_width > 0) {
       int half_rem = half_width % chunk_pixels;
       MirrorRowFn MirrorHalfTail = half_rem ? GetRowFn(half_rem) : NULL;
-      CopyRowFn CopyHalfTail = half_rem ? GetCopyRow(half_rem * bpp) : NULL;
+      CopyRowFn CopyHalfTail =
+          half_rem ? GetCopyRow(half_rem * bpp, NULL, 0, NULL, 0, 1) : NULL;
       SwapMirrorRowsBytes(dst, dst, width, half_width, bpp, chunk_pixels,
                           row_buf, MirrorChunk, MirrorHalfTail, CopyChunk,
                           CopyHalfTail);
@@ -4012,8 +4069,11 @@ static void MirrorPlane16InPlace(uint16_t* dst,
           half_width >= chunk_pixels ? GetRowFn(chunk_pixels) : NULL;
       MirrorRow16Fn MirrorHalfTail = half_rem ? GetRowFn(half_rem) : NULL;
       CopyRowFn CopyChunk =
-          half_width >= chunk_pixels ? GetCopyRow(chunk_pixels * 2) : NULL;
-      CopyRowFn CopyHalfTail = half_rem ? GetCopyRow(half_rem * 2) : NULL;
+          half_width >= chunk_pixels
+              ? GetCopyRow(chunk_pixels * 2, NULL, 0, NULL, 0, 1)
+              : NULL;
+      CopyRowFn CopyHalfTail =
+          half_rem ? GetCopyRow(half_rem * 2, NULL, 0, NULL, 0, 1) : NULL;
       for (y = 0; y < height; ++y) {
         SwapMirrorRows16(dst, dst, width, half_width, chunk_pixels, row_buf,
                          MirrorChunk, MirrorHalfTail, CopyChunk, CopyHalfTail);
@@ -4026,11 +4086,14 @@ static void MirrorPlane16InPlace(uint16_t* dst,
     MirrorRow16Fn MirrorChunk =
         max_limit >= chunk_pixels ? GetRowFn(chunk_pixels) : NULL;
     CopyRowFn CopyChunk =
-        max_limit >= chunk_pixels ? GetCopyRow(chunk_pixels * 2) : NULL;
+        max_limit >= chunk_pixels
+            ? GetCopyRow(chunk_pixels * 2, NULL, 0, NULL, 0, 1)
+            : NULL;
     if (half_height > 0) {
       int full_rem = width % chunk_pixels;
       MirrorRow16Fn MirrorFullTail = full_rem ? GetRowFn(full_rem) : NULL;
-      CopyRowFn CopyFullTail = full_rem ? GetCopyRow(full_rem * 2) : NULL;
+      CopyRowFn CopyFullTail =
+          full_rem ? GetCopyRow(full_rem * 2, NULL, 0, NULL, 0, 1) : NULL;
       uint16_t* dst_bot = dst + (ptrdiff_t)(height - 1) * dst_stride;
       for (y = 0; y < half_height; ++y) {
         SwapMirrorRows16(dst, dst_bot, width, width, chunk_pixels, row_buf,
@@ -4042,7 +4105,8 @@ static void MirrorPlane16InPlace(uint16_t* dst,
     if ((height & 1) && half_width > 0) {
       int half_rem = half_width % chunk_pixels;
       MirrorRow16Fn MirrorHalfTail = half_rem ? GetRowFn(half_rem) : NULL;
-      CopyRowFn CopyHalfTail = half_rem ? GetCopyRow(half_rem * 2) : NULL;
+      CopyRowFn CopyHalfTail =
+          half_rem ? GetCopyRow(half_rem * 2, NULL, 0, NULL, 0, 1) : NULL;
       SwapMirrorRows16(dst, dst, width, half_width, chunk_pixels, row_buf,
                        MirrorChunk, MirrorHalfTail, CopyChunk, CopyHalfTail);
     }

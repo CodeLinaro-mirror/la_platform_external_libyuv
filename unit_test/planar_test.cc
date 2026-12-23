@@ -7614,30 +7614,30 @@ static int TestARGBOr(int width,
 }
 
 TEST_F(LibYUVPlanarTest, ARGBOr_Any) {
-  int max_diff = TestARGBOr(benchmark_width_ + 1, benchmark_height_,
-                            benchmark_iterations_, disable_cpu_flags_,
-                            benchmark_cpu_info_, +1, 0, 0xff000000u);
+  int max_diff =
+      TestARGBOr(benchmark_width_ + 1, benchmark_height_, benchmark_iterations_,
+                 disable_cpu_flags_, benchmark_cpu_info_, +1, 0, 0xff000000u);
   EXPECT_EQ(0, max_diff);
 }
 
 TEST_F(LibYUVPlanarTest, ARGBOr_Unaligned) {
-  int max_diff = TestARGBOr(benchmark_width_, benchmark_height_,
-                            benchmark_iterations_, disable_cpu_flags_,
-                            benchmark_cpu_info_, +1, 1, 0xff000000u);
+  int max_diff =
+      TestARGBOr(benchmark_width_, benchmark_height_, benchmark_iterations_,
+                 disable_cpu_flags_, benchmark_cpu_info_, +1, 1, 0xff000000u);
   EXPECT_EQ(0, max_diff);
 }
 
 TEST_F(LibYUVPlanarTest, ARGBOr_Invert) {
-  int max_diff = TestARGBOr(benchmark_width_, benchmark_height_,
-                            benchmark_iterations_, disable_cpu_flags_,
-                            benchmark_cpu_info_, -1, 0, 0xff000000u);
+  int max_diff =
+      TestARGBOr(benchmark_width_, benchmark_height_, benchmark_iterations_,
+                 disable_cpu_flags_, benchmark_cpu_info_, -1, 0, 0xff000000u);
   EXPECT_EQ(0, max_diff);
 }
 
 TEST_F(LibYUVPlanarTest, ARGBOr_Opt) {
-  int max_diff = TestARGBOr(benchmark_width_, benchmark_height_,
-                            benchmark_iterations_, disable_cpu_flags_,
-                            benchmark_cpu_info_, +1, 0, 0xff000000u);
+  int max_diff =
+      TestARGBOr(benchmark_width_, benchmark_height_, benchmark_iterations_,
+                 disable_cpu_flags_, benchmark_cpu_info_, +1, 0, 0xff000000u);
   EXPECT_EQ(0, max_diff);
 }
 
@@ -7861,8 +7861,10 @@ TEST_F(LibYUVPlanarTest, ARGBAlphaBlendVsUnattenuateBlend) {
     int da = 128 + y;
     for (int sa = 0; sa < 256; ++sa) {
       int idx = (y * 256 + sa) * 4;
-      src_argb_unatt[idx + 0] = static_cast<uint8_t>((sa * 7 + da * 3 + 13) & 255);
-      src_argb_unatt[idx + 1] = static_cast<uint8_t>((sa * 13 + da * 5 + 29) & 255);
+      src_argb_unatt[idx + 0] =
+          static_cast<uint8_t>((sa * 7 + da * 3 + 13) & 255);
+      src_argb_unatt[idx + 1] =
+          static_cast<uint8_t>((sa * 13 + da * 5 + 29) & 255);
       src_argb_unatt[idx + 2] =
           static_cast<uint8_t>((sa * 29 + da * 11 + 47) & 255);
       src_argb_unatt[idx + 3] = static_cast<uint8_t>(sa);
@@ -7883,8 +7885,8 @@ TEST_F(LibYUVPlanarTest, ARGBAlphaBlendVsUnattenuateBlend) {
   }
   ARGBUnattenuate(dst_blend, kStride, dst_blend, kStride, kWidth, 128);
   for (int i = 0; i < kStride * 128; ++i) {
-    int abs_diff =
-        abs(static_cast<int>(dst_alphablend[i]) - static_cast<int>(dst_blend[i]));
+    int abs_diff = abs(static_cast<int>(dst_alphablend[i]) -
+                       static_cast<int>(dst_blend[i]));
     if (abs_diff > max_semi_diff) {
       max_semi_diff = abs_diff;
     }
@@ -8988,7 +8990,8 @@ TEST_F(LibYUVPlanarTest, BitExactCrossPlatformChecksums) {
       ref_planar_hash = planar_hash;
       ref_scale_hash = scale_hash;
     } else {
-      EXPECT_EQ(ref_yuv_hash, yuv_hash) << "mode=" << m << " flags=" << modes[m];
+      EXPECT_EQ(ref_yuv_hash, yuv_hash)
+          << "mode=" << m << " flags=" << modes[m];
       EXPECT_EQ(ref_planar_hash, planar_hash)
           << "mode=" << m << " flags=" << modes[m];
       EXPECT_EQ(ref_scale_hash, scale_hash)
@@ -9088,6 +9091,83 @@ TEST_F(LibYUVPlanarTest, CopyPlane_Alignments) {
   free_aligned_buffer_page_end(dst_opt);
 }
 
+TEST_F(LibYUVPlanarTest, CopyPlane_Large) {
+  const int kThreshold = 786432;
+  const int kGuard = 64;
+  const int kHeight = 2;
+  const int kMaxStride = kThreshold + 128;
+  const int kBufSize = kGuard + 64 + kMaxStride * kHeight + kGuard;
+  const uint8_t kCanary = 0xa5;
+
+  align_buffer_page_end(src, kBufSize);
+  align_buffer_page_end(dst_c, kBufSize);
+  align_buffer_page_end(dst_opt, kBufSize);
+  MemRandomize(src, kBufSize);
+
+  int cpu_configs[2] = {benchmark_cpu_info_, 0};
+  int num_configs = 1;
+#if defined(__x86_64__) || defined(_M_X64)
+  if ((benchmark_cpu_info_ & kCpuHasAVX512BW) &&
+      (benchmark_cpu_info_ & kCpuHasAVX)) {
+    cpu_configs[num_configs++] = benchmark_cpu_info_ & ~kCpuHasAVX512BW;
+  }
+#endif
+
+  struct Case {
+    int width;
+    int height;
+    int src_stride;
+    int dst_stride;
+    int src_off;
+    int dst_off;
+  };
+  const Case kCases[] = {
+      // Coalesced 720p Y plane (same 32B phase, including +32 and +7/+7).
+      {1280, 720, 1280, 1280, 0, 0},
+      {1280, 720, 1280, 1280, 0, 32},
+      {1280, 720, 1280, 1280, 7, 7},
+      // Coalesced 720p Y plane (diff phase -> stays on AVX/AVX-512).
+      {1280, 720, 1280, 1280, 0, 1},
+      {1280, 720, 1280, 1280, 0, 16},
+      // Odd width just above threshold (coalesced height=1).
+      {kThreshold + 37, 1, kThreshold + 37, kThreshold + 37, 0, 0},
+      {kThreshold + 37, 1, kThreshold + 37, kThreshold + 37, 5, 37},
+      {kThreshold + 37, 1, kThreshold + 37, kThreshold + 37, 0, 3},
+      // Strided multi-row above threshold (matching and differing stride phase,
+      // and inverted negative height).
+      {kThreshold + 13, 2, kThreshold + 64, kThreshold + 96, 0, 32},
+      {kThreshold + 13, 2, kThreshold + 64, kThreshold + 80, 0, 0},
+      {kThreshold + 13, -2, kThreshold + 64, kThreshold + 64, 0, 32},
+      {kThreshold + 13, -2, kThreshold + 65, kThreshold + 65, 0, 0},
+  };
+
+  for (int ci = 0; ci < num_configs; ++ci) {
+    for (const Case& tc : kCases) {
+      memset(dst_c, kCanary, kBufSize);
+      memset(dst_opt, kCanary, kBufSize);
+
+      MaskCpuFlags(disable_cpu_flags_);
+      CopyPlane(src + kGuard + tc.src_off, tc.src_stride,
+                dst_c + kGuard + tc.dst_off, tc.dst_stride, tc.width,
+                tc.height);
+      MaskCpuFlags(cpu_configs[ci]);
+      CopyPlane(src + kGuard + tc.src_off, tc.src_stride,
+                dst_opt + kGuard + tc.dst_off, tc.dst_stride, tc.width,
+                tc.height);
+
+      ASSERT_EQ(0, memcmp(dst_c, dst_opt, kBufSize))
+          << "ci=" << ci << " width=" << tc.width << " height=" << tc.height
+          << " src_stride=" << tc.src_stride << " dst_stride=" << tc.dst_stride
+          << " src_off=" << tc.src_off << " dst_off=" << tc.dst_off;
+    }
+  }
+  MaskCpuFlags(benchmark_cpu_info_);
+
+  free_aligned_buffer_page_end(src);
+  free_aligned_buffer_page_end(dst_c);
+  free_aligned_buffer_page_end(dst_opt);
+}
+
 TEST_F(LibYUVPlanarTest, CopyPlane_16_Alignments) {
   const int kWidths[] = {1,   15,  31,  32,  33,  63,  64, 65,
                          127, 128, 129, 255, 256, 257, 321};
@@ -9124,6 +9204,91 @@ TEST_F(LibYUVPlanarTest, CopyPlane_16_Alignments) {
       }
     }
   }
+
+  free_aligned_buffer_page_end_16(src);
+  free_aligned_buffer_page_end_16(dst_c);
+  free_aligned_buffer_page_end_16(dst_opt);
+}
+
+TEST_F(LibYUVPlanarTest, CopyPlane_16_Large) {
+  const int kThresholdElems = 786432 / 2;
+  const int kGuard = 32;
+  const int kHeight = 2;
+  const int kMaxStride = kThresholdElems + 64;
+  const int kPlaneElems =
+      1280 * 720 > kMaxStride * kHeight ? 1280 * 720 : kMaxStride * kHeight;
+  const int kBufElems = kGuard + 32 + kPlaneElems + kGuard;
+  const int kBufBytes = kBufElems * 2;
+  const uint8_t kCanary = 0x5a;
+
+  align_buffer_page_end_16(src, kBufElems);
+  align_buffer_page_end_16(dst_c, kBufElems);
+  align_buffer_page_end_16(dst_opt, kBufElems);
+  MemRandomize(reinterpret_cast<uint8_t*>(src), kBufBytes);
+
+  int cpu_configs[2] = {benchmark_cpu_info_, 0};
+  int num_configs = 1;
+#if defined(__x86_64__) || defined(_M_X64)
+  if ((benchmark_cpu_info_ & kCpuHasAVX512BW) &&
+      (benchmark_cpu_info_ & kCpuHasAVX2)) {
+    cpu_configs[num_configs++] = benchmark_cpu_info_ & ~kCpuHasAVX512BW;
+  }
+#endif
+
+  struct Case {
+    int width;
+    int height;
+    int src_stride;
+    int dst_stride;
+    int src_off;
+    int dst_off;
+  };
+  const Case kCases[] = {
+      // Coalesced 720p 16-bit Y plane (1.84 MB, same 32B phase & diff phase).
+      {1280, 720, 1280, 1280, 0, 0},
+      {1280, 720, 1280, 1280, 0, 16},
+      {1280, 720, 1280, 1280, 3, 3},
+      {1280, 720, 1280, 1280, 0, 1},
+      {1280, 720, 1280, 1280, 0, 8},
+      // Odd element width just above 768 KiB byte threshold.
+      {kThresholdElems + 19, 1, kThresholdElems + 19, kThresholdElems + 19, 0,
+       0},
+      {kThresholdElems + 19, 1, kThresholdElems + 19, kThresholdElems + 19, 3,
+       19},
+      {kThresholdElems + 19, 1, kThresholdElems + 19, kThresholdElems + 19, 0,
+       1},
+      // Strided multi-row above threshold (matching/differing phase & invert).
+      {kThresholdElems + 7, 2, kThresholdElems + 32, kThresholdElems + 48, 0,
+       16},
+      {kThresholdElems + 7, 2, kThresholdElems + 32, kThresholdElems + 40, 0,
+       0},
+      {kThresholdElems + 7, -2, kThresholdElems + 32, kThresholdElems + 32, 0,
+       16},
+      {kThresholdElems + 7, -2, kThresholdElems + 33, kThresholdElems + 33, 0,
+       0},
+  };
+
+  for (int ci = 0; ci < num_configs; ++ci) {
+    for (const Case& tc : kCases) {
+      memset(dst_c, kCanary, kBufBytes);
+      memset(dst_opt, kCanary, kBufBytes);
+
+      MaskCpuFlags(disable_cpu_flags_);
+      CopyPlane_16(src + kGuard + tc.src_off, tc.src_stride,
+                   dst_c + kGuard + tc.dst_off, tc.dst_stride, tc.width,
+                   tc.height);
+      MaskCpuFlags(cpu_configs[ci]);
+      CopyPlane_16(src + kGuard + tc.src_off, tc.src_stride,
+                   dst_opt + kGuard + tc.dst_off, tc.dst_stride, tc.width,
+                   tc.height);
+
+      ASSERT_EQ(0, memcmp(dst_c, dst_opt, kBufBytes))
+          << "ci=" << ci << " width=" << tc.width << " height=" << tc.height
+          << " src_stride=" << tc.src_stride << " dst_stride=" << tc.dst_stride
+          << " src_off=" << tc.src_off << " dst_off=" << tc.dst_off;
+    }
+  }
+  MaskCpuFlags(benchmark_cpu_info_);
 
   free_aligned_buffer_page_end_16(src);
   free_aligned_buffer_page_end_16(dst_c);
